@@ -1,0 +1,193 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Every value here comes from the design system.
+ * The dark theme is the default; the light theme overrides the same names below.
+ */
+@theme {
+  /* Interface colours */
+  --color-bg: #090c11;
+  --color-panel: #0e131a;
+  --color-panel-2: #141b24;
+  --color-line: #1c2530;
+  --color-line-2: #283341;
+  --color-text: #e7edf3;
+  --color-text-body: #c4ced8;
+  --color-text-muted: #8d9aa8;
+  --color-text-dim: #5d6b7a;
+  --color-accent: #5ee6d6;
+  --color-accent-ink: #05201c;
+  --color-accent-soft: rgb(94 230 214 / 0.14);
+
+  /* Status colours */
+  --color-success: #3dd68c;
+  --color-warning: #f2c94c;
+  --color-danger: #ff6b6b;
+  --color-info: #7aa7ff;
+
+  /* Body system chip and dot colours */
+  --color-system-skin: #e3b394;
+  --color-system-muscle: #de5f5c;
+  --color-system-tendon: #d9cba3;
+  --color-system-bone: #eee4cf;
+  --color-system-cartilage: #a9c7d6;
+  --color-system-nerve: #f2c94c;
+  --color-system-artery: #ec5467;
+  --color-system-vein: #5a86ef;
+  --color-system-lymphatic: #7cc66a;
+  --color-system-heart: #ec5467;
+  --color-system-respiratory: #f09db3;
+  --color-system-digestive: #e8a06b;
+  --color-system-urinary: #e2c35e;
+  --color-system-reproductive: #c99be0;
+  --color-system-endocrine: #5ec8e6;
+  --color-system-brain: #f1b7c4;
+
+  /* Diagram (paper) palette */
+  --color-paper: #f5f1e8;
+  --color-ink: #24211d;
+  --color-ink-soft: #6b655c;
+  --color-ink-accent: #0d7d70;
+
+  /* Typography */
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Newsreader Variable', Georgia, serif;
+
+  --text-display: 56px;
+  --text-display--line-height: 60px;
+  --text-title: 38px;
+  --text-title--line-height: 42px;
+  --text-page: 32px;
+  --text-page--line-height: 38px;
+  --text-brand: 23px;
+  --text-brand--line-height: 24px;
+  --text-latin: 17px;
+  --text-latin--line-height: 24px;
+  --text-section: 11.5px;
+  --text-section--line-height: 16px;
+  --text-section--letter-spacing: 0.06em;
+  --text-section--font-weight: 600;
+  --text-body: 13.5px;
+  --text-body--line-height: 23px;
+  --text-ui: 14px;
+  --text-ui--line-height: 20px;
+  --text-small: 12px;
+  --text-small--line-height: 18px;
+  --text-micro: 11px;
+  --text-micro--line-height: 16px;
+
+  /* Shape and depth */
+  --radius-badge: 6px;
+  --radius-control: 10px;
+  --radius-card: 12px;
+  --radius-float: 18px;
+  --shadow-float: 0 24px 48px rgb(0 0 0 / 0.45);
+
+  /* Motion easing */
+  --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+
+    /* Motion durations */
+    --duration-instant: 80ms;
+    --duration-fast: 140ms;
+    --duration-base: 220ms;
+    --duration-slow: 320ms;
+    --duration-camera: 800ms;
+
+    --glass-bg: rgb(14 19 26 / 0.78);
+    --stage-glow: #13202f;
+  }
+
+  [data-theme='light'] {
+    color-scheme: light;
+
+    --color-bg: #f7f6f2;
+    --color-panel: #ffffff;
+    --color-panel-2: #f1efea;
+    --color-line: #e4e1da;
+    --color-line-2: #d3cfc6;
+    --color-text: #16191d;
+    --color-text-body: #3a4048;
+    --color-text-muted: #5f6873;
+    --color-text-dim: #8a929c;
+    --color-accent: #0b7a6f;
+    --color-accent-ink: #ffffff;
+    --color-accent-soft: rgb(11 122 111 / 0.1);
+
+    --color-success: #1a7f4b;
+    --color-warning: #8a5f00;
+    --color-danger: #c93636;
+    --color-info: #2f5fd0;
+
+    --shadow-float: 0 16px 40px rgb(20 24 30 / 0.12);
+    --glass-bg: rgb(255 255 255 / 0.82);
+    --stage-glow: var(--color-bg);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-ui);
+    line-height: var(--text-ui--line-height);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Keyboard focus: 2 px accent ring with a 4 px soft halo */
+  :focus-visible {
+    outline: 2px solid transparent;
+    box-shadow:
+      0 0 0 2px var(--color-accent),
+      0 0 0 6px var(--color-accent-soft);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Floating items: toolbar, view controls, breadcrumb, animation player */
+@utility glass {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--color-line-2);
+  box-shadow: var(--shadow-float);
+}
+
+/* 3D workspace background: radial glow with a dot grid that fades towards the edges */
+@utility stage {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse at center, var(--stage-glow), var(--color-bg) 70%);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: radial-gradient(var(--color-line-2) 1px, transparent 1px);
+    background-size: 24px 24px;
+    mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+  }
+}

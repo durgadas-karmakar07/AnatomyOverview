@@ -1,0 +1,32 @@
+# Credits
+
+AnatomyOverview is built on the work of many people. Every library, font, model and text source used by the app is listed here.
+
+## Libraries
+
+| Library                                                       | Use                          | Licence |
+| ------------------------------------------------------------- | ---------------------------- | ------- |
+| [React](https://react.dev) and React DOM                      | User interface               | MIT     |
+| [Vite](https://vite.dev) and @vitejs/plugin-react             | Development server and build | MIT     |
+| [Tailwind CSS](https://tailwindcss.com) and @tailwindcss/vite | Styling                      | MIT     |
+
+## Development tools
+
+| Tool                                                                                                      | Use        | Licence |
+| --------------------------------------------------------------------------------------------------------- | ---------- | ------- |
+| [ESLint](https://eslint.org), @eslint/js, globals, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Linting    | MIT     |
+| [Prettier](https://prettier.io)                                                                           | Formatting | MIT     |
+| [Vitest](https://vitest.dev)                                                                              | Unit tests | MIT     |
+
+## Fonts
+
+Self-hosted through [Fontsource](https://fontsource.org).
+
+| Font                                                       | Authors                                          | Licence                   |
+| ---------------------------------------------------------- | ------------------------------------------------ | ------------------------- |
+| [Inter](https://github.com/rsms/inter)                     | The Inter Project Authors                        | SIL Open Font License 1.1 |
+| [Newsreader](https://github.com/productiontype/Newsreader) | The Newsreader Project Authors (Production Type) | SIL Open Font License 1.1 |
+
+## 3D models and content
+
+Models and text are served from [AnatomyOverview-data](https://github.com/durgadas-karmakar07/AnatomyOverview-data). Their sources and licences are listed in that repository's CREDITS.md.

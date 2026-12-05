@@ -1,12 +1,12 @@
 // Model check page: loads one exported system, measures load time and frame rate,
-// and names the part that is tapped. Query: ?model=skeleton&v=phone|desktop
+// and names the part that is tapped. Query: ?model=skeletal&v=phone|desktop (any system id)
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 
 const params = new URLSearchParams(location.search)
-const model = params.get('model') ?? 'skeleton'
+const model = params.get('model') ?? 'skeletal'
 const coarse = matchMedia('(pointer: coarse)').matches
 const version = params.get('v') ?? (coarse ? 'phone' : 'desktop')
 const url = `/${model}-${version}.glb`

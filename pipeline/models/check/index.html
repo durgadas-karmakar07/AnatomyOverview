@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090C11" />
+    <title>Model check</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #090c11;
+        color: #e7edf3;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      .panel {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        max-width: calc(100% - 24px);
+        padding: 10px 12px;
+        background: rgb(14 19 26 / 0.88);
+        border: 1px solid #1c2530;
+        border-radius: 10px;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      details[open] summary {
+        margin-bottom: 8px;
+      }
+      nav {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      nav a {
+        padding: 4px 10px;
+        border: 1px solid #283341;
+        border-radius: 999px;
+        color: #c4ced8;
+        text-decoration: none;
+      }
+      nav a[aria-current='page'] {
+        background: #5ee6d6;
+        border-color: #5ee6d6;
+        color: #05201c;
+      }
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid #5ee6d6;
+        outline-offset: 2px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 2px 12px;
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      dt {
+        color: #8d9aa8;
+      }
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .picked {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        margin: 0;
+        padding: 10px 12px;
+        background: rgb(14 19 26 / 0.88);
+        border: 1px solid #1c2530;
+        border-radius: 10px;
+        text-align: center;
+        font-size: 16px;
+      }
+      .picked.error {
+        color: #ff6b6b;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas
+      id="view"
+      aria-label="3D model. Drag to turn, pinch or scroll to zoom, tap a part to see its name."
+    ></canvas>
+    <details class="panel" open>
+      <summary>Model check</summary>
+      <nav aria-label="Model version">
+        <a href="?v=phone" data-version="phone">Phone</a>
+        <a href="?v=desktop" data-version="desktop">Desktop</a>
+      </nav>
+      <dl id="stats" aria-label="Measurements"></dl>
+    </details>
+    <p id="picked" class="picked" aria-live="polite">Loading…</p>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

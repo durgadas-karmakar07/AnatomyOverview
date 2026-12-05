@@ -19,6 +19,29 @@ npm run format:check  # check formatting without changing files
 npm test              # unit tests with Vitest
 ```
 
+## Model pipeline
+
+The 3D models are built from the open source files listed in [CREDITS.md](CREDITS.md). Source files stay outside this repository; the commands below assume they sit in `../raw/`.
+
+```bash
+# list every object in a .blend file (coverage report)
+blender -b --factory-startup --disable-autoexec ../raw/model.blend --python pipeline/blender/inventory.py -- --out report.json
+
+# export one body system (a top-level collection) to .glb
+blender -b --factory-startup --disable-autoexec ../raw/model.blend --python pipeline/blender/export_system.py -- --collection "1: Skeletal system" --out ../raw/export/skeleton.glb
+
+# make the desktop and phone versions; fails if a named part is lost
+node pipeline/models/compress.js ../raw/export/skeleton.glb ../raw/export
+
+# check structures.json and file sizes in the data repository
+node pipeline/models/validate.js --data ../AnatomyOverview-data
+
+# open the models in ../raw/export in a test page (add -- --host to open it from a phone)
+npm run model-check
+```
+
+`--disable-autoexec` stops scripts stored inside a .blend file from running.
+
 ## Repositories
 
 | Repository                                                                          | Contents                                   | Licence      |

@@ -25,7 +25,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['*.config.js', 'tests/**/*.{js,jsx}'],
+    files: ['*.config.js', 'tests/**/*.{js,jsx}', 'pipeline/**/*.js'],
     languageOptions: {
       globals: globals.node,
     },

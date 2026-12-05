@@ -4,19 +4,23 @@ AnatomyOverview is built on the work of many people. Every library, font, model 
 
 ## Libraries
 
-| Library                                                       | Use                          | Licence |
-| ------------------------------------------------------------- | ---------------------------- | ------- |
-| [React](https://react.dev) and React DOM                      | User interface               | MIT     |
-| [Vite](https://vite.dev) and @vitejs/plugin-react             | Development server and build | MIT     |
-| [Tailwind CSS](https://tailwindcss.com) and @tailwindcss/vite | Styling                      | MIT     |
+| Library                                                                               | Use                          | Licence |
+| ------------------------------------------------------------------------------------- | ---------------------------- | ------- |
+| [React](https://react.dev) and React DOM                                              | User interface               | MIT     |
+| [Vite](https://vite.dev) and @vitejs/plugin-react                                     | Development server and build | MIT     |
+| [Tailwind CSS](https://tailwindcss.com) and @tailwindcss/vite                         | Styling                      | MIT     |
+| [three.js](https://threejs.org)                                                       | 3D rendering                 | MIT     |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) decoder, bundled with three.js | Decoding compressed models   | MIT     |
 
 ## Development tools
 
-| Tool                                                                                                      | Use        | Licence |
-| --------------------------------------------------------------------------------------------------------- | ---------- | ------- |
-| [ESLint](https://eslint.org), @eslint/js, globals, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Linting    | MIT     |
-| [Prettier](https://prettier.io)                                                                           | Formatting | MIT     |
-| [Vitest](https://vitest.dev)                                                                              | Unit tests | MIT     |
+| Tool                                                                                                      | Use               | Licence          |
+| --------------------------------------------------------------------------------------------------------- | ----------------- | ---------------- |
+| [ESLint](https://eslint.org), @eslint/js, globals, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Linting           | MIT              |
+| [Prettier](https://prettier.io)                                                                           | Formatting        | MIT              |
+| [Vitest](https://vitest.dev)                                                                              | Unit tests        | MIT              |
+| [glTF Transform](https://gltf-transform.dev) (@gltf-transform/cli)                                        | Model compression | MIT              |
+| [Blender](https://www.blender.org) (not bundled; runs the export scripts)                                 | Model export      | GPL-3.0-or-later |
 
 ## Fonts
 

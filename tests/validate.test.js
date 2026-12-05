@@ -57,6 +57,26 @@ describe('validate', () => {
     expect(problems).toContain('"b": mesh file "models/none.glb" does not exist')
   })
 
+  it('checks systems, model files and part names', () => {
+    const index = {
+      systems: [
+        { id: 'skeletal', models: { desktop: 'models/skeleton.glb', phone: 'models/x.glb' } },
+      ],
+      structures: [
+        good.structures[1],
+        { ...good.structures[1], id: 'femur-copy' },
+        { id: 'tibia-left', system: 'skeletal', mesh: { file: 'models/skeleton.glb', node: 'T' } },
+        { id: 'heart', system: 'cardiac' },
+      ],
+    }
+    const nodes = new Map([['models/skeleton.glb', new Set(['Femur.l'])]])
+    const problems = validate(index, files, nodes)
+    expect(problems).toContain('system "skeletal": phone model "models/x.glb" does not exist')
+    expect(problems).toContain('"femur-copy": same part as "femur-left"')
+    expect(problems).toContain('"tibia-left": part "T" is not in models/skeleton.glb')
+    expect(problems).toContain('"heart": unknown system "cardiac"')
+  })
+
   it('reports files and first view over budget', () => {
     const big = new Map([['models/big.glb', BUDGETS.fileBytes + 1]])
     const index = { firstView: ['models/big.glb'], structures: [] }

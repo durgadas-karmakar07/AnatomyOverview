@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { meshNodeNames, readGlbJson } from './compress.js'
 
 export const BUDGETS = {
   fileBytes: 20_000_000, // every published file (GitHub Pages and jsDelivr)
@@ -28,16 +29,28 @@ export const KINDS = [
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /**
- * @param {object} index parsed structures.json ({ structures: [...], firstView?: [...] })
+ * @param {object} index parsed structures.json ({ structures: [...], systems?: [...], firstView?: [...] })
  * @param {Map<string, number>} files published files: path relative to the data root -> bytes
+ * @param {Map<string, Set<string>>} [nodes] model file -> names of the parts it holds
  * @returns {string[]} problems found; empty when everything passes
  */
-export function validate(index, files) {
+export function validate(index, files, nodes) {
   const problems = []
   const structures = Array.isArray(index?.structures) ? index.structures : null
   if (!structures) return ['structures.json has no "structures" array']
 
+  const systems = Array.isArray(index.systems) ? index.systems : null
+  const systemIds = new Set(systems?.map((s) => s.id))
+  for (const system of systems ?? []) {
+    for (const [version, path] of Object.entries(system.models ?? {})) {
+      if (!files.has(path)) {
+        problems.push(`system "${system.id}": ${version} model "${path}" does not exist`)
+      }
+    }
+  }
+
   const ids = new Map()
+  const usedNodes = new Map()
   structures.forEach((s, i) => {
     const where = s?.id ? `"${s.id}"` : `entry ${i}`
     if (typeof s?.id !== 'string' || !ID_PATTERN.test(s.id)) {
@@ -49,6 +62,8 @@ export function validate(index, files) {
     }
     if (typeof s?.system !== 'string' || s.system.trim() === '') {
       problems.push(`${where}: missing system`)
+    } else if (systems && !systemIds.has(s.system)) {
+      problems.push(`${where}: unknown system "${s.system}"`)
     }
     if (s?.kind !== undefined && !KINDS.includes(s.kind)) {
       problems.push(`${where}: unknown kind "${s.kind}"`)
@@ -58,6 +73,12 @@ export function validate(index, files) {
         problems.push(`${where}: mesh needs "file" and "node"`)
       } else if (!files.has(s.mesh.file)) {
         problems.push(`${where}: mesh file "${s.mesh.file}" does not exist`)
+      } else if (nodes?.has(s.mesh.file) && !nodes.get(s.mesh.file).has(s.mesh.node)) {
+        problems.push(`${where}: part "${s.mesh.node}" is not in ${s.mesh.file}`)
+      } else {
+        const key = `${s.mesh.file}#${s.mesh.node}`
+        if (usedNodes.has(key)) problems.push(`${where}: same part as ${usedNodes.get(key)}`)
+        else usedNodes.set(key, where)
       }
     }
   })
@@ -134,7 +155,13 @@ function main() {
     process.exit(1)
   }
   const files = listFiles(root)
-  const problems = validate(index, files)
+  const nodes = new Map()
+  for (const path of files.keys()) {
+    if (path.endsWith('.glb')) {
+      nodes.set(path, new Set(meshNodeNames(readGlbJson(readFileSync(join(root, path))))))
+    }
+  }
+  const problems = validate(index, files, nodes)
   if (problems.length) {
     console.error(`Validation failed with ${problems.length} problem(s):`)
     for (const p of problems) console.error(`  - ${p}`)

@@ -1,0 +1,77 @@
+import { useEffect } from 'react'
+import { decodeView, encodeView } from '../viewer/link.js'
+import { useViewer } from '../viewer/store.js'
+
+const LINKED = [
+  'layers',
+  'selectedIds',
+  'hidden',
+  'focus',
+  'side',
+  'peel',
+  'cameraMode',
+  'cameraView',
+]
+
+function viewOf(state) {
+  return {
+    layers: state.layers,
+    selected: state.selectedIds,
+    hidden: state.hidden,
+    focus: state.focus,
+    side: state.side,
+    peel: state.peel,
+    mode: state.cameraMode,
+    // Until the camera has settled once, keep the camera a link brought in.
+    camera: state.cameraView ?? state.pendingCamera,
+  }
+}
+
+/** The address of the current view, for the Copy link button. */
+export function currentLink() {
+  const hash = encodeView(viewOf(useViewer.getState()))
+  return `${window.location.origin}${window.location.pathname}${hash ? `#${hash}` : ''}`
+}
+
+/**
+ * Keeps the view in the address bar: reads it once before loading (and again when the
+ * address changes), then writes it back a moment after each change, without adding
+ * browser history entries.
+ */
+export function useLinkSync() {
+  useEffect(() => {
+    const current = () => window.location.hash.replace(/^#/, '')
+    let written = current()
+    const read = () => {
+      const view = decodeView(current())
+      if (view) useViewer.getState().applyView(view)
+    }
+    read()
+    useViewer.getState().start()
+
+    let timer = null
+    const write = () => {
+      const hash = encodeView(viewOf(useViewer.getState()))
+      if (hash === written) return
+      written = hash
+      const { pathname, search } = window.location
+      window.history.replaceState(window.history.state, '', hash ? `#${hash}` : pathname + search)
+    }
+    const unsubscribe = useViewer.subscribe((state, previous) => {
+      if (!LINKED.some((key) => state[key] !== previous[key])) return
+      clearTimeout(timer)
+      timer = setTimeout(write, 400)
+    })
+    const onHashChange = () => {
+      if (current() === written) return
+      written = current()
+      read()
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => {
+      unsubscribe()
+      clearTimeout(timer)
+      window.removeEventListener('hashchange', onHashChange)
+    }
+  }, [])
+}

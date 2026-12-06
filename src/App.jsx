@@ -1,9 +1,12 @@
 import { Suspense, lazy, useEffect, useRef } from 'react'
+import { IconLink } from '@tabler/icons-react'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { SIDE_LABELS, layerLabel } from './components/labels.js'
 import LayersPanel from './components/LayersPanel.jsx'
 import SelectionDetails from './components/SelectionDetails.jsx'
 import StageControls from './components/StageControls.jsx'
+import { textButton } from './components/ui.js'
+import { currentLink, useLinkSync } from './lib/useLinkSync.js'
 import { useViewer } from './viewer/store.js'
 
 const Viewer = lazy(() => import('./viewer/Viewer.jsx'))
@@ -17,21 +20,48 @@ const STAGE_FAILED = (
   </div>
 )
 
-/** Keyboard shortcuts from the design system: F fly to selection, R reset view, Esc clear. */
+/**
+ * Keyboard shortcuts from the design system: F fly to selection, R reset view, I isolate,
+ * G ghost, H hide, Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Esc clear the selection (then
+ * leave Isolate or Ghost).
+ */
 function useShortcuts() {
   useEffect(() => {
     const onKey = (event) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.defaultPrevented || event.altKey) return
       if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return
       const viewer = useViewer.getState()
       const key = event.key.toLowerCase()
+      if (event.ctrlKey || event.metaKey) {
+        if (key === 'z' && !event.shiftKey) viewer.undo()
+        else if (key === 'y' || (key === 'z' && event.shiftKey)) viewer.redo()
+        else return
+        event.preventDefault()
+        return
+      }
       if (key === 'f') viewer.flyTo()
       else if (key === 'r') viewer.sendCamera('reset')
-      else if (key === 'escape') viewer.select(null)
+      else if (key === 'i') viewer.toggleIsolate()
+      else if (key === 'g') viewer.toggleGhost()
+      else if (key === 'h') viewer.hideSelected()
+      else if (key === 'escape') {
+        if (viewer.selectedIds.length) viewer.select(null)
+        else viewer.clearFocus()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+}
+
+async function copyLink() {
+  const { showToast } = useViewer.getState()
+  try {
+    await navigator.clipboard.writeText(currentLink())
+    showToast('Link copied. It opens this exact view.')
+  } catch {
+    showToast("Couldn't copy. Copy the address from the address bar instead.")
+  }
 }
 
 /** Screen-reader text: what the 3D view shows, and an announcement when a part is selected. */
@@ -64,10 +94,8 @@ function StageDescription() {
 export default function App() {
   const stageRef = useRef(null)
   useShortcuts()
-
-  useEffect(() => {
-    useViewer.getState().start()
-  }, [])
+  // Reads the view from the address bar, starts loading, and keeps the address up to date.
+  useLinkSync()
 
   return (
     <div className="grid h-dvh grid-rows-[62px_minmax(0,1fr)]">
@@ -81,6 +109,16 @@ export default function App() {
             <span className="hidden text-small text-text-muted sm:block">3D anatomy atlas</span>
           </span>
         </a>
+        <button
+          type="button"
+          title="Copy a link to this exact view"
+          className={`${textButton} ml-auto`}
+          onClick={copyLink}
+        >
+          <IconLink size={18} stroke={1.5} aria-hidden="true" />
+          <span className="hidden sm:inline">Copy link</span>
+          <span className="sr-only sm:hidden">Copy link</span>
+        </button>
       </header>
 
       <main className="grid min-h-0 grid-cols-1 xl:grid-cols-[256px_minmax(0,1fr)_368px]">

@@ -1,4 +1,74 @@
+import { Suspense, lazy, useEffect, useRef } from 'react'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
+import { SIDE_LABELS, layerLabel } from './components/labels.js'
+import LayersPanel from './components/LayersPanel.jsx'
+import SelectionDetails from './components/SelectionDetails.jsx'
+import StageControls from './components/StageControls.jsx'
+import { useViewer } from './viewer/store.js'
+
+const Viewer = lazy(() => import('./viewer/Viewer.jsx'))
+
+const STAGE_FAILED = (
+  <div className="absolute inset-0 grid place-items-center px-6">
+    <p className="max-w-xs text-center text-ui text-text-muted">
+      The 3D view couldn&apos;t start. Reload the page, or try another browser if this keeps
+      happening.
+    </p>
+  </div>
+)
+
+/** Keyboard shortcuts from the design system: F fly to selection, R reset view, Esc clear. */
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.target.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      const viewer = useViewer.getState()
+      const key = event.key.toLowerCase()
+      if (key === 'f') viewer.flyTo()
+      else if (key === 'r') viewer.sendCamera('reset')
+      else if (key === 'escape') viewer.select(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
+/** Screen-reader text: what the 3D view shows, and an announcement when a part is selected. */
+function StageDescription() {
+  const shown = useViewer((state) =>
+    Object.values(state.layers)
+      .filter((layer) => layer.visible)
+      .map((layer) => layerLabel(layer.id))
+      .join(', '),
+  )
+  const part = useViewer((state) =>
+    state.selectedId ? state.index?.byId.get(state.selectedId) : null,
+  )
+  const layer = useViewer((state) => (part ? state.index?.layers.get(part.id) : null))
+  const side = part && SIDE_LABELS[part.side] ? `, ${SIDE_LABELS[part.side].toLowerCase()}` : ''
+
+  return (
+    <>
+      <p id="stage-description" className="sr-only">
+        Interactive 3D model of the human body. Drag to turn it, scroll or pinch to zoom, click a
+        part to select it. Shown: {shown || 'nothing'}.
+      </p>
+      <p className="sr-only" aria-live="polite">
+        {part ? `${part.name}${side} selected, ${layerLabel(layer)}` : ''}
+      </p>
+    </>
+  )
+}
+
 export default function App() {
+  const stageRef = useRef(null)
+  useShortcuts()
+
+  useEffect(() => {
+    useViewer.getState().start()
+  }, [])
+
   return (
     <div className="grid h-dvh grid-rows-[62px_minmax(0,1fr)]">
       <header className="flex items-center gap-5 border-b border-line bg-panel px-4 sm:px-5">
@@ -14,25 +84,32 @@ export default function App() {
       </header>
 
       <main className="grid min-h-0 grid-cols-1 xl:grid-cols-[256px_minmax(0,1fr)_368px]">
-        <aside aria-label="Layers" className="hidden border-r border-line bg-panel p-5 xl:block">
-          <h2 className="text-section text-text-muted uppercase">Layers</h2>
-          <p className="mt-3 text-small text-text-muted">
-            Body systems appear here once the 3D models load.
-          </p>
+        <aside
+          aria-label="Layers"
+          className="hidden min-h-0 border-r border-line bg-panel p-5 xl:block"
+        >
+          <LayersPanel />
         </aside>
 
-        <section aria-label="3D view" className="stage grid place-items-center px-6">
-          <div className="text-center">
-            <p className="text-section text-text-muted uppercase">3D view</p>
-            <p className="mt-3 font-serif text-page font-medium text-text">
-              The 3D body will appear here
-            </p>
-          </div>
+        <section
+          ref={stageRef}
+          aria-label="3D view"
+          aria-describedby="stage-description"
+          className="stage relative min-h-0 overflow-hidden select-none"
+        >
+          <StageDescription />
+          <ErrorBoundary fallback={STAGE_FAILED}>
+            <Suspense fallback={null}>
+              <div className="absolute inset-0">
+                <Viewer />
+              </div>
+            </Suspense>
+          </ErrorBoundary>
+          <StageControls stageRef={stageRef} />
         </section>
 
         <aside aria-label="Details" className="hidden border-l border-line bg-panel p-5 xl:block">
-          <h2 className="text-section text-text-muted uppercase">Details</h2>
-          <p className="mt-3 text-small text-text-muted">Select a part to see its details.</p>
+          <SelectionDetails />
         </aside>
       </main>
     </div>

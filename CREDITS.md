@@ -4,13 +4,20 @@ AnatomyOverview is built on the work of many people. Every library, font, model 
 
 ## Libraries
 
-| Library                                                                               | Use                          | Licence |
-| ------------------------------------------------------------------------------------- | ---------------------------- | ------- |
-| [React](https://react.dev) and React DOM                                              | User interface               | MIT     |
-| [Vite](https://vite.dev) and @vitejs/plugin-react                                     | Development server and build | MIT     |
-| [Tailwind CSS](https://tailwindcss.com) and @tailwindcss/vite                         | Styling                      | MIT     |
-| [three.js](https://threejs.org)                                                       | 3D rendering                 | MIT     |
-| [meshoptimizer](https://github.com/zeux/meshoptimizer) decoder, bundled with three.js | Decoding compressed models   | MIT     |
+| Library                                                                                    | Use                               | Licence   |
+| ------------------------------------------------------------------------------------------ | --------------------------------- | --------- |
+| [React](https://react.dev) and React DOM                                                   | User interface                    | MIT       |
+| [Vite](https://vite.dev) and @vitejs/plugin-react                                          | Development server and build      | MIT       |
+| [Tailwind CSS](https://tailwindcss.com) and @tailwindcss/vite                              | Styling                           | MIT       |
+| [three.js](https://threejs.org)                                                            | 3D rendering                      | MIT       |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) decoder, bundled with three.js      | Decoding compressed models        | MIT       |
+| [React Three Fiber](https://github.com/pmndrs/react-three-fiber) (@react-three/fiber)      | three.js in React                 | MIT       |
+| [drei](https://github.com/pmndrs/drei) (@react-three/drei)                                 | View cube and camera helpers      | MIT       |
+| [camera-controls](https://github.com/yomotsu/camera-controls), used through drei           | Orbit and capsule cameras, fly-to | MIT       |
+| [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh)                              | Fast picking of parts             | MIT       |
+| [postprocessing](https://github.com/pmndrs/postprocessing) and @react-three/postprocessing | Hover and selection outlines      | Zlib; MIT |
+| [Zustand](https://github.com/pmndrs/zustand)                                               | App state                         | MIT       |
+| [Tabler Icons](https://tabler.io/icons) (@tabler/icons-react)                              | Icons                             | MIT       |
 
 ## Development tools
 

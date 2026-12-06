@@ -71,6 +71,7 @@ describe('viewer state', () => {
     viewer.select('sacrum')
     viewer.setSide('right')
     expect(useViewer.getState().selectedId).toBe('sacrum')
+    viewer.setSide('both')
     viewer.select('femur-left')
     viewer.setSide('right')
     expect(useViewer.getState().selectedId).toBeNull()
@@ -92,6 +93,112 @@ describe('viewer state', () => {
     expect(useViewer.getState().command).toBeNull()
     viewer.select('femur-left')
     viewer.flyTo()
-    expect(useViewer.getState().command).toMatchObject({ type: 'fly', id: 'femur-left' })
+    expect(useViewer.getState().command).toMatchObject({ type: 'fly', ids: ['femur-left'] })
+  })
+})
+
+describe('selection tools', () => {
+  it('adds and removes parts with multi-select; the last one is the main one', () => {
+    const viewer = useViewer.getState()
+    viewer.select('femur-left')
+    viewer.toggleSelected('sacrum')
+    let state = useViewer.getState()
+    expect(state.selectedIds).toEqual(['femur-left', 'sacrum'])
+    expect(state.selectedId).toBe('sacrum')
+    state.toggleSelected('sacrum')
+    state = useViewer.getState()
+    expect(state.selectedIds).toEqual(['femur-left'])
+    expect(state.selectedId).toBe('femur-left')
+  })
+
+  it('isolates the selection, flies to it, and shows everything on a second press', () => {
+    const viewer = useViewer.getState()
+    viewer.select('femur-left')
+    viewer.toggleSelected('sacrum')
+    viewer.toggleIsolate()
+    let state = useViewer.getState()
+    expect(state.focus).toEqual({ mode: 'isolate', ids: ['femur-left', 'sacrum'] })
+    expect(state.command).toMatchObject({ type: 'fly', ids: ['femur-left', 'sacrum'] })
+    state.toggleIsolate()
+    expect(useViewer.getState().focus).toBeNull()
+  })
+
+  it('does nothing for Isolate or Ghost without a selection', () => {
+    const viewer = useViewer.getState()
+    viewer.toggleIsolate()
+    viewer.toggleGhost()
+    expect(useViewer.getState().focus).toBeNull()
+    expect(useViewer.getState().past).toHaveLength(0)
+  })
+
+  it('ghosts everything but the selection', () => {
+    const viewer = useViewer.getState()
+    viewer.select('sacrum')
+    viewer.toggleGhost()
+    expect(useViewer.getState().focus).toEqual({ mode: 'ghost', ids: ['sacrum'] })
+  })
+
+  it('hides the selection and shows it again with Unhide all', () => {
+    const viewer = useViewer.getState()
+    viewer.select('femur-left')
+    viewer.hideSelected()
+    let state = useViewer.getState()
+    expect(state.hidden).toEqual(['femur-left'])
+    expect(state.selectedIds).toEqual([])
+    state.unhideAll()
+    expect(useViewer.getState().hidden).toEqual([])
+  })
+
+  it('undoes and redoes visibility changes', () => {
+    const viewer = useViewer.getState()
+    viewer.setLayerVisible('muscles', true)
+    viewer.select('femur-left')
+    viewer.hideSelected()
+    viewer.undo()
+    let state = useViewer.getState()
+    expect(state.hidden).toEqual([])
+    expect(state.layers.muscles.visible).toBe(true)
+    state.undo()
+    state = useViewer.getState()
+    expect(state.layers.muscles.visible).toBe(false)
+    expect(state.past).toHaveLength(0)
+    state.redo()
+    state.redo()
+    state = useViewer.getState()
+    expect(state.layers.muscles.visible).toBe(true)
+    expect(state.hidden).toEqual(['femur-left'])
+  })
+
+  it('counts one slider drag as one undo step', () => {
+    const viewer = useViewer.getState()
+    viewer.setLayerOpacity('skeleton', 0.9)
+    viewer.setLayerOpacity('skeleton', 0.6)
+    viewer.setLayerOpacity('skeleton', 0.3)
+    expect(useViewer.getState().past).toHaveLength(1)
+    useViewer.getState().undo()
+    expect(useViewer.getState().layers.skeleton.opacity).toBe(1)
+  })
+
+  it('applies a view from a link and starts the undo history again', () => {
+    const viewer = useViewer.getState()
+    viewer.setLayerVisible('muscles', true)
+    viewer.applyView({
+      layers: { heart: { visible: true, opacity: 0.5 } },
+      selected: ['sacrum'],
+      hidden: ['femur-left'],
+      focus: { mode: 'isolate', ids: ['sacrum'] },
+      side: 'left',
+      peel: 1,
+      mode: 'capsule',
+      camera: { target: [0, 1, 0], azimuth: 0, polar: 1.5, distance: 2 },
+    })
+    const state = useViewer.getState()
+    expect(state.layers.heart).toMatchObject({ visible: true, opacity: 0.5 })
+    expect(state.layers.skeleton.visible).toBe(false)
+    expect(state.selectedIds).toEqual(['sacrum'])
+    expect(state.focus.mode).toBe('isolate')
+    expect(state.cameraMode).toBe('capsule')
+    expect(state.pendingCamera.distance).toBe(2)
+    expect(state.past).toHaveLength(0)
   })
 })

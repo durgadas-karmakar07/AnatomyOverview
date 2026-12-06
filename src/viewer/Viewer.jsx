@@ -1,5 +1,5 @@
 // The 3D canvas. Loaded as its own chunk so the page shell appears before three.js arrives.
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { GizmoHelper, GizmoViewcube } from '@react-three/drei'
 import { EffectComposer, Outline } from '@react-three/postprocessing'
@@ -7,10 +7,11 @@ import { DirectionalLight } from 'three'
 import { useMediaQuery } from '../lib/useMediaQuery.js'
 import Body from './Body.jsx'
 import CameraRig from './CameraRig.jsx'
-import { layerOpacity, sideAllows } from './layers.js'
+import { layerOpacity } from './layers.js'
 import { partMeshes } from './models.js'
 import { pixelRatioRange } from './quality.js'
 import { useViewer } from './store.js'
+import { partTest } from './visibility.js'
 
 const ACCENT = '#5ee6d6'
 
@@ -115,25 +116,33 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 function Outlines({ active }) {
   const parts = useViewer((state) => state.parts)
   const hoveredId = useViewer((state) => state.hoveredId)
+  const selectedIds = useViewer((state) => state.selectedIds)
   const selectedId = useViewer((state) => state.selectedId)
   const layers = useViewer((state) => state.layers)
   const peel = useViewer((state) => state.peel)
   const side = useViewer((state) => state.side)
+  const hidden = useViewer((state) => state.hidden)
+  const focus = useViewer((state) => state.focus)
   const invalidate = useThree((state) => state.invalidate)
   const selectedOutline = useRef(null)
   const hoverOutline = useRef(null)
   const pulseStart = useRef(-1)
   const hoverStart = useRef(-1)
 
-  // The outline goes on the meshes that draw a highlighted part (see Body.jsx).
-  const meshesOf = (id) => {
-    const part = parts.get(id)
-    if (!part || !sideAllows(part.side, side)) return NO_MESHES
-    if (layerOpacity(layers[part.layer], peel) < 0.002) return NO_MESHES
-    return partMeshes(part)
-  }
-  const selected = meshesOf(selectedId)
-  const hovered = hoveredId !== selectedId ? meshesOf(hoveredId) : NO_MESHES
+  // The outline goes on the meshes that draw a highlighted part (see Body.jsx). The lists
+  // keep their identity between renders, so the outline effect is not reset needlessly.
+  const [selected, hovered] = useMemo(() => {
+    const allowed = partTest({ side, hidden, focus })
+    const meshesOf = (id) => {
+      const part = parts.get(id)
+      if (!part || !allowed(id, part.side)) return NO_MESHES
+      if (layerOpacity(layers[part.layer], peel) < 0.002) return NO_MESHES
+      return partMeshes(part)
+    }
+    const chosen = selectedIds.flatMap(meshesOf)
+    const pointed = hoveredId && !selectedIds.includes(hoveredId) ? meshesOf(hoveredId) : NO_MESHES
+    return [chosen.length ? chosen : NO_MESHES, pointed]
+  }, [parts, selectedIds, hoveredId, layers, peel, side, hidden, focus])
 
   useEffect(() => {
     if (!selectedId) return
@@ -192,7 +201,7 @@ export default function Viewer() {
   const quality = useViewer((state) => state.quality)
   const outlines = useViewer((state) => state.outlines)
   const outlining = useViewer(
-    (state) => state.outlines && Boolean(state.selectedId || state.hoveredId),
+    (state) => state.outlines && Boolean(state.selectedIds.length || state.hoveredId),
   )
   const phoneLike = useViewer((state) => state.phoneLike)
   const wide = useMediaQuery('(min-width: 768px)')

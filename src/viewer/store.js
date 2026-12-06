@@ -1,7 +1,8 @@
-// Shared state of the 3D view: layers, peel, body side, hover, selection, camera and quality.
+// Shared state of the 3D view: layers, peel, body side, selection, hidden parts, isolate and
+// ghost, undo and redo, camera and quality.
 import { create } from 'zustand'
 import { fetchIndex, fetchWithProgress, modelUrl } from './data.js'
-import { FIRST_LAYER, LAYERS, LAYER_BY_ID, sideAllows } from './layers.js'
+import { FIRST_LAYER, LAYERS, LAYER_BY_ID } from './layers.js'
 import {
   browserEnv,
   isPhoneLike,
@@ -10,6 +11,7 @@ import {
   outlinesEnabled,
   saveQuality,
 } from './quality.js'
+import { partTest } from './visibility.js'
 
 const inBrowser = typeof window !== 'undefined'
 const env = inBrowser
@@ -20,6 +22,12 @@ const startQuality = inBrowser ? loadQuality() : 'auto'
 // Model downloads in flight, by system id: { variant, controller }.
 const loads = new Map()
 let commandCount = 0
+let toastCount = 0
+
+const HISTORY_LIMIT = 50
+// Moves of one opacity slider within this time count as one step for undo.
+const COALESCE_MS = 1200
+let lastRecord = { key: null, at: 0 }
 
 /**
  * Every loaded part, by structure id: its system, layer and side, its own meshes (for
@@ -48,6 +56,15 @@ function initialLayers() {
   )
 }
 
+/** What undo and redo bring back: every visibility setting, but not the peel or camera. */
+const snapshot = (state) => ({
+  layers: state.layers,
+  solo: state.solo,
+  hidden: state.hidden,
+  focus: state.focus,
+  side: state.side,
+})
+
 export const useViewer = create((set, get) => {
   const patchLayer = (id, patch) =>
     set((state) => ({ layers: { ...state.layers, [id]: { ...state.layers[id], ...patch } } }))
@@ -61,15 +78,38 @@ export const useViewer = create((set, get) => {
     }
   }
 
-  // A part on a layer that was just switched off, or on the body side just hidden, can no
-  // longer be selected or hovered.
+  const setSelection = (selectedIds) => set({ selectedIds, selectedId: selectedIds.at(-1) ?? null })
+
+  // Parts that can no longer show (layer off, side hidden, hidden, outside Isolate) drop out
+  // of the selection and hover.
   const dropHiddenParts = () => {
-    const { index, layers, side, selectedId, hoveredId } = get()
-    const hidden = (id) =>
-      id &&
-      (!layers[index?.layers.get(id)]?.visible || !sideAllows(index?.byId.get(id)?.side, side))
-    if (hidden(selectedId)) set({ selectedId: null })
-    if (hidden(hoveredId)) set({ hoveredId: null })
+    const state = get()
+    const { index, layers, selectedIds, hoveredId } = state
+    if (!index) return
+    const allowed = partTest(state)
+    const shown = (id) =>
+      index.byId.has(id) &&
+      layers[index.layers.get(id)]?.visible &&
+      allowed(id, index.byId.get(id)?.side)
+    const kept = selectedIds.filter(shown)
+    if (kept.length !== selectedIds.length) setSelection(kept)
+    if (hoveredId && !shown(hoveredId)) set({ hoveredId: null })
+  }
+
+  // Saves the current visibility for undo. Changes with the same key in quick succession
+  // (one slider being dragged) are one step.
+  const record = (key = null) => {
+    const now = Date.now()
+    const coalesce = key && lastRecord.key === key && now - lastRecord.at < COALESCE_MS
+    lastRecord = { key, at: now }
+    if (coalesce) return
+    set((state) => ({ past: [...state.past, snapshot(state)].slice(-HISTORY_LIMIT), future: [] }))
+  }
+
+  const restore = (saved) => {
+    set(saved)
+    loadVisibleLayers()
+    dropHiddenParts()
   }
 
   const setVisibility = (visibleOf) =>
@@ -96,17 +136,39 @@ export const useViewer = create((set, get) => {
     parts: new Map(),
     peel: 0,
     side: 'both',
+    hidden: [],
+    /** Isolate or ghost: { mode: 'isolate' | 'ghost', ids } or null. */
+    focus: null,
     hoveredId: null,
+    selectedIds: [],
+    /** The last selected part: the one the details panel shows. */
     selectedId: null,
+    multiSelect: false,
+    past: [],
+    future: [],
     cameraMode: 'orbit',
     command: null,
+    /** Where the camera rests, for the link: { target, azimuth, polar, distance }. */
+    cameraView: null,
+    /** A camera view from a link, applied once the body is framed. */
+    pendingCamera: null,
+    toast: null,
 
     async start() {
       const { indexStatus } = get()
       if (indexStatus === 'loading' || indexStatus === 'ready') return
       set({ indexStatus: 'loading' })
       try {
-        set({ index: await fetchIndex(), indexStatus: 'ready' })
+        const index = await fetchIndex()
+        // Ids from a link that the data does not know are left out.
+        const known = (list) => list.filter((id) => index.byId.has(id))
+        set((state) => ({
+          index,
+          indexStatus: 'ready',
+          hidden: known(state.hidden),
+          focus: state.focus ? { ...state.focus, ids: known(state.focus.ids) } : null,
+        }))
+        setSelection(known(get().selectedIds))
         loadVisibleLayers()
       } catch {
         set({ indexStatus: 'error' })
@@ -158,6 +220,7 @@ export const useViewer = create((set, get) => {
     },
 
     setLayerVisible(id, visible) {
+      record()
       patchLayer(id, { visible })
       set({ solo: null })
       if (visible) get().loadLayer(id)
@@ -165,6 +228,7 @@ export const useViewer = create((set, get) => {
     },
 
     setLayerOpacity(id, opacity) {
+      record(`opacity:${id}`)
       patchLayer(id, { opacity })
     },
 
@@ -174,6 +238,7 @@ export const useViewer = create((set, get) => {
      */
     toggleSolo(key, layerIds = [key]) {
       const { solo, layers } = get()
+      record()
       if (solo?.key === key) {
         set({ solo: null, layers: setVisibility((layer) => solo.previous[layer.id]) })
       } else {
@@ -197,6 +262,8 @@ export const useViewer = create((set, get) => {
 
     /** Body side to show: 'both', 'left' or 'right'. Midline parts always show. */
     setSide(side) {
+      if (side === get().side) return
+      record()
       set({ side })
       dropHiddenParts()
     },
@@ -205,8 +272,100 @@ export const useViewer = create((set, get) => {
       if (get().hoveredId !== id) set({ hoveredId: id })
     },
 
+    /** Selects one part, or nothing. */
     select(id) {
-      if (get().selectedId !== id) set({ selectedId: id })
+      const { selectedIds } = get()
+      if (selectedIds.length === (id ? 1 : 0) && (!id || selectedIds[0] === id)) return
+      setSelection(id ? [id] : [])
+    },
+
+    /** Adds a part to the selection, or takes it out if it is already in. */
+    toggleSelected(id) {
+      if (!id) return
+      const { selectedIds } = get()
+      setSelection(
+        selectedIds.includes(id) ? selectedIds.filter((each) => each !== id) : [...selectedIds, id],
+      )
+    },
+
+    setMultiSelect(multiSelect) {
+      set({ multiSelect })
+    },
+
+    /** Shows only the selected parts; pressing again shows everything again. */
+    toggleIsolate() {
+      const { focus, selectedIds } = get()
+      if (focus?.mode === 'isolate') {
+        record()
+        set({ focus: null })
+        return
+      }
+      const ids = selectedIds.length ? selectedIds : focus?.ids
+      if (!ids?.length) return
+      record()
+      set({ focus: { mode: 'isolate', ids: [...ids] } })
+      dropHiddenParts()
+      get().sendCamera('fly', { ids: [...ids] })
+    },
+
+    /** Keeps the selected parts and turns everything else into faint glass. */
+    toggleGhost() {
+      const { focus, selectedIds } = get()
+      if (focus?.mode === 'ghost') {
+        record()
+        set({ focus: null })
+        return
+      }
+      const ids = selectedIds.length ? selectedIds : focus?.ids
+      if (!ids?.length) return
+      record()
+      set({ focus: { mode: 'ghost', ids: [...ids] } })
+      dropHiddenParts()
+    },
+
+    clearFocus() {
+      if (!get().focus) return
+      record()
+      set({ focus: null })
+    },
+
+    hideSelected() {
+      const { selectedIds, hidden } = get()
+      if (!selectedIds.length) return
+      record()
+      set({ hidden: [...new Set([...hidden, ...selectedIds])] })
+      setSelection([])
+      dropHiddenParts()
+    },
+
+    unhideAll() {
+      if (!get().hidden.length) return
+      record()
+      set({ hidden: [] })
+    },
+
+    undo() {
+      const { past } = get()
+      if (!past.length) return
+      lastRecord = { key: null, at: 0 }
+      const previous = past.at(-1)
+      set((state) => ({
+        past: state.past.slice(0, -1),
+        future: [...state.future, snapshot(state)],
+      }))
+      restore(previous)
+    },
+
+    redo() {
+      const { future } = get()
+      if (!future.length) return
+      lastRecord = { key: null, at: 0 }
+      const next = future.at(-1)
+      set((state) => ({
+        future: state.future.slice(0, -1),
+        past: [...state.past, snapshot(state)],
+      }))
+      restore(next)
     },
 
     setCameraMode(cameraMode) {
@@ -219,8 +378,52 @@ export const useViewer = create((set, get) => {
       set({ command: { type, ...details, count: commandCount } })
     },
 
-    flyTo(id = get().selectedId) {
-      if (id) get().sendCamera('fly', { id })
+    /** Flies to one part, or to the whole selection. */
+    flyTo(id) {
+      const ids = id ? [id] : get().selectedIds
+      if (ids.length) get().sendCamera('fly', { ids })
+    },
+
+    setCameraView(cameraView) {
+      set({ cameraView })
+    },
+
+    takePendingCamera() {
+      const camera = get().pendingCamera
+      if (camera) set({ pendingCamera: null })
+      return camera
+    },
+
+    /** Applies a view read from a link. Undo history starts again from here. */
+    applyView(view) {
+      const layers = view.layers
+        ? Object.fromEntries(
+            LAYERS.map(({ id }) => [
+              id,
+              { id, ...(view.layers[id] ?? { visible: false, opacity: 1 }) },
+            ]),
+          )
+        : initialLayers()
+      set({
+        layers,
+        solo: null,
+        hidden: view.hidden,
+        focus: view.focus,
+        side: view.side,
+        peel: view.peel,
+        cameraMode: view.mode,
+        pendingCamera: view.camera,
+        past: [],
+        future: [],
+      })
+      setSelection(view.selected)
+      if (view.camera && get().index) get().sendCamera('restore')
+      loadVisibleLayers()
+    },
+
+    showToast(message) {
+      toastCount += 1
+      set({ toast: { message, id: toastCount } })
     },
 
     setQuality(quality) {

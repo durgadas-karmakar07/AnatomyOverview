@@ -1,6 +1,6 @@
 // Camera styles. Orbit: free rotation around the target (the selection once a part is picked).
 // Capsule: the camera stays level and moves up and down the body's long axis like a lift.
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useThree } from '@react-three/fiber'
 import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { Box3, MathUtils, Sphere, Vector3 } from 'three'
@@ -18,21 +18,51 @@ function nearestAngle(current, target) {
   return target + Math.round((current - target) / turn) * turn
 }
 
-function partSphere(part) {
+function partsSphere(parts) {
   const box = new Box3()
-  for (const mesh of part.meshes) box.expandByObject(mesh)
+  for (const part of parts) for (const mesh of part.meshes) box.expandByObject(mesh)
   return box.getBoundingSphere(new Sphere())
+}
+
+/** Puts the camera where a link says: looking at `target` from the given angles and distance. */
+function applyCamera(controls, { target, azimuth, polar, distance }, smooth) {
+  const [x, y, z] = target
+  const ring = Math.sin(polar) * distance
+  controls.setFocalOffset(0, 0, 0, smooth)
+  controls.setLookAt(
+    x + ring * Math.sin(azimuth),
+    y + Math.cos(polar) * distance,
+    z + ring * Math.cos(azimuth),
+    x,
+    y,
+    z,
+    smooth,
+  )
+}
+
+/** Where the camera looks from and at, for the link. */
+function cameraView(controls, camera) {
+  const direction = camera.getWorldDirection(new Vector3())
+  const target = camera.position.clone().addScaledVector(direction, controls.distance)
+  const offset = camera.position.clone().sub(target)
+  const distance = offset.length()
+  return {
+    target: target.toArray(),
+    azimuth: Math.atan2(offset.x, offset.z),
+    polar: Math.acos(MathUtils.clamp(offset.y / distance, -1, 1)),
+    distance,
+  }
 }
 
 /**
  * Front view of the whole body. The controls floating over the canvas take some of its
- * height (more on phones, where the peel slider sits at the bottom), so the body is fitted
+ * height (more on phones, where the toolbar and peel slider sit at the bottom), so the body is fitted
  * into what is left.
  */
 function frontView(controls, box, smooth, canvas) {
   const center = box.getCenter(new Vector3())
   const size = box.getSize(new Vector3())
-  const covered = canvas.clientWidth < 768 ? 150 : 40
+  const covered = canvas.clientWidth < 768 ? 210 : 110
   const margin = canvas.clientHeight / Math.max(canvas.clientHeight - covered, 1)
   const distance = controls.getDistanceToFitBox(size.x, size.y, size.z) * margin
   controls.setFocalOffset(0, 0, 0, smooth)
@@ -83,6 +113,18 @@ export default function CameraRig() {
   const selectedId = useViewer((state) => state.selectedId)
   const framed = useRef(false)
 
+  // Saves where the camera ends up, for the link. After an instant move the controls are
+  // updated first, so the move is saved where it lands; at rest they already are.
+  const saveView = useCallback(
+    (applyMove = true) => {
+      const controls = ref.current
+      if (!controls) return
+      if (applyMove) controls.update(0)
+      useViewer.getState().setCameraView(cameraView(controls, camera))
+    },
+    [camera],
+  )
+
   // The skeleton spans the whole body, so its bounds set the framing and the capsule axis.
   const bodyModel = models.skeletal ?? Object.values(models)[0]
   const box = bodyModel?.box ?? null
@@ -90,9 +132,13 @@ export default function CameraRig() {
   useEffect(() => {
     if (!box || framed.current || !ref.current) return
     framed.current = true
-    frontView(ref.current, box, false, gl.domElement)
+    // A link may bring its own camera; otherwise the whole body is framed from the front.
+    const linked = useViewer.getState().takePendingCamera()
+    if (linked) applyCamera(ref.current, linked, false)
+    else frontView(ref.current, box, false, gl.domElement)
+    saveView()
     invalidate()
-  }, [box, gl, invalidate])
+  }, [box, gl, invalidate, saveView])
 
   useEffect(() => {
     const controls = ref.current
@@ -139,7 +185,7 @@ export default function CameraRig() {
     const controls = ref.current
     const part = selectedId ? useViewer.getState().parts.get(selectedId) : null
     if (mode !== 'orbit' || !controls || !part) return
-    const { center } = partSphere(part)
+    const { center } = partsSphere([part])
     controls.setOrbitPoint(center.x, center.y, center.z)
   }, [selectedId, mode])
 
@@ -151,6 +197,9 @@ export default function CameraRig() {
 
     if (command.type === 'reset') {
       frontView(controls, box, smooth, gl.domElement)
+    } else if (command.type === 'restore') {
+      const linked = useViewer.getState().takePendingCamera()
+      if (linked) applyCamera(controls, linked, smooth)
     } else if (command.type === 'zoom') {
       controls.dollyTo(controls.distance * command.factor, smooth)
     } else if (command.type === 'view') {
@@ -164,9 +213,9 @@ export default function CameraRig() {
       const azimuth = nearestAngle(controls.azimuthAngle, Math.atan2(direction.x, direction.z))
       controls.rotateTo(azimuth, polar, smooth)
     } else if (command.type === 'fly') {
-      const part = parts.get(command.id)
-      if (!part) return
-      const sphere = partSphere(part)
+      const flown = command.ids.map((id) => parts.get(id)).filter(Boolean)
+      if (!flown.length) return
+      const sphere = partsSphere(flown)
       const fit = controls.getDistanceToFitSphere(sphere.radius) * FIT_MARGIN
       if (cameraMode === 'capsule') {
         // Stay on the body's axis: rise to the part's height and turn to face its side.
@@ -185,12 +234,17 @@ export default function CameraRig() {
         controls.dollyTo(fit, smooth)
       }
     }
+    // Instant moves (reduced motion) never come to rest, so they are saved right away.
+    if (!smooth) saveView()
     invalidate()
-  }, [command, box, gl, invalidate])
+  }, [command, box, gl, invalidate, saveView])
 
   return (
     <CameraControls
       ref={ref}
+      onRest={() => {
+        if (framed.current) saveView(false)
+      }}
       smoothTime={0.2}
       draggingSmoothTime={0.06}
       minDistance={0.03}

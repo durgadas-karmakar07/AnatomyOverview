@@ -14,6 +14,9 @@ import { LAYERS, PEEL_MAX, peelStop } from '../viewer/layers.js'
 import { useViewer } from '../viewer/store.js'
 import { SIDE_LABELS, layerDot, layerLabel } from './labels.js'
 import LayersPanel from './LayersPanel.jsx'
+import SelectionTray from './SelectionTray.jsx'
+import Toast from './Toast.jsx'
+import ToolBar from './ToolBar.jsx'
 import { iconButton, segment, textButton } from './ui.js'
 
 const VIEWS = [
@@ -179,7 +182,7 @@ function LoadingStatus() {
   if (!loading.length) return null
 
   return (
-    <div className="glass pointer-events-none absolute top-[72px] left-3 rounded-full px-3 py-1.5 text-small text-text-body md:top-auto md:bottom-4 md:left-36">
+    <div className="glass pointer-events-none absolute top-[72px] left-3 rounded-full px-3 py-1.5 text-small text-text-body md:top-4 md:left-1/2 md:-translate-x-1/2">
       {loading.map((item) => (
         <p key={item.system}>
           Loading {item.names.join(', ')}{' '}
@@ -256,8 +259,11 @@ function HoverLabel({ stageRef }) {
 }
 
 /** The selected part, for screens without the details column. */
+/** The selected part, for screens without the details column; several parts use the tray. */
 function SelectionCard() {
-  const selectedId = useViewer((state) => state.selectedId)
+  const selectedId = useViewer((state) =>
+    state.selectedIds.length === 1 ? state.selectedId : null,
+  )
   const part = useViewer((state) => (selectedId ? state.index?.byId.get(selectedId) : null))
   const layer = useViewer((state) => (part ? state.index?.layers.get(part.id) : null))
   const select = useViewer((state) => state.select)
@@ -265,7 +271,7 @@ function SelectionCard() {
   if (!part) return null
 
   return (
-    <div className="glass pointer-events-auto absolute inset-x-3 bottom-[76px] rounded-float p-3 md:right-auto md:bottom-4 md:left-1/2 md:w-[min(420px,calc(100%-320px))] md:-translate-x-1/2 xl:hidden">
+    <div className="glass pointer-events-auto absolute inset-x-3 bottom-[136px] rounded-float p-3 md:right-auto md:bottom-[86px] md:left-1/2 md:w-[min(420px,calc(100%-320px))] md:-translate-x-1/2 xl:hidden">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-micro text-text-muted">
@@ -353,6 +359,9 @@ export default function StageControls({ stageRef }) {
       <PeelSlider />
       <LoadingStatus />
       <SelectionCard />
+      <SelectionTray />
+      <ToolBar />
+      <Toast />
       {layersOpen && <LayersDrawer onClose={closeLayers} />}
     </div>
   )

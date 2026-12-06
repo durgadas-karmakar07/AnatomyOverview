@@ -1,0 +1,102 @@
+// The floating toolbar: Isolate, Ghost, Hide, Unhide all, Multi-select, Undo and Redo.
+import {
+  IconArrowBackUp,
+  IconArrowForwardUp,
+  IconEye,
+  IconEyeOff,
+  IconFocus2,
+  IconGhost2,
+  IconSquaresSelected,
+} from '@tabler/icons-react'
+import { useViewer } from '../viewer/store.js'
+
+const toolClass =
+  'inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-card px-2.5 text-ui whitespace-nowrap text-text-body transition-[background-color,color,transform] duration-(--duration-fast) ease-standard hover:bg-panel-2 hover:text-text active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-9 md:min-w-9'
+
+function Tool({ icon: Icon, label, shortcut, pressed, disabled, onClick, showLabel = true }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      disabled={disabled}
+      title={shortcut ? `${label} (${shortcut})` : label}
+      className={toolClass}
+      onClick={onClick}
+    >
+      <Icon size={18} stroke={1.5} aria-hidden="true" />
+      <span className={showLabel ? 'sr-only md:not-sr-only' : 'sr-only'}>{label}</span>
+    </button>
+  )
+}
+
+export default function ToolBar() {
+  const hasSelection = useViewer((state) => state.selectedIds.length > 0)
+  const focus = useViewer((state) => state.focus)
+  const hiddenCount = useViewer((state) => state.hidden.length)
+  const multiSelect = useViewer((state) => state.multiSelect)
+  const canUndo = useViewer((state) => state.past.length > 0)
+  const canRedo = useViewer((state) => state.future.length > 0)
+  const viewer = useViewer.getState
+
+  return (
+    <div
+      role="toolbar"
+      aria-label="Tools"
+      className="glass pointer-events-auto absolute inset-x-3 bottom-[76px] flex items-center justify-center gap-0.5 rounded-float p-1 md:inset-x-auto md:bottom-[18px] md:left-1/2 md:-translate-x-1/2"
+    >
+      <Tool
+        icon={IconFocus2}
+        label="Isolate"
+        shortcut="I"
+        pressed={focus?.mode === 'isolate'}
+        disabled={!hasSelection && focus?.mode !== 'isolate'}
+        onClick={() => viewer().toggleIsolate()}
+      />
+      <Tool
+        icon={IconGhost2}
+        label="Ghost"
+        shortcut="G"
+        pressed={focus?.mode === 'ghost'}
+        disabled={!hasSelection && focus?.mode !== 'ghost'}
+        onClick={() => viewer().toggleGhost()}
+      />
+      <Tool
+        icon={IconEyeOff}
+        label="Hide"
+        shortcut="H"
+        disabled={!hasSelection}
+        onClick={() => viewer().hideSelected()}
+      />
+      <Tool
+        icon={IconEye}
+        label={hiddenCount ? `Unhide all (${hiddenCount})` : 'Unhide all'}
+        disabled={!hiddenCount}
+        onClick={() => viewer().unhideAll()}
+      />
+      <Tool
+        icon={IconSquaresSelected}
+        label="Multi-select"
+        shortcut="Shift + click"
+        pressed={multiSelect}
+        onClick={() => viewer().setMultiSelect(!multiSelect)}
+      />
+      <span aria-hidden="true" className="mx-1 h-6 w-px bg-line-2" />
+      <Tool
+        icon={IconArrowBackUp}
+        label="Undo"
+        shortcut="Ctrl + Z"
+        showLabel={false}
+        disabled={!canUndo}
+        onClick={() => viewer().undo()}
+      />
+      <Tool
+        icon={IconArrowForwardUp}
+        label="Redo"
+        shortcut="Ctrl + Y"
+        showLabel={false}
+        disabled={!canRedo}
+        onClick={() => viewer().redo()}
+      />
+    </div>
+  )
+}

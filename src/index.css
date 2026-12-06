@@ -167,6 +167,21 @@
   }
 }
 
+/* Chip added: scales 0.9 to 1 and fades in. Toast: rises 10 px and fades in. */
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
 /* Floating items: toolbar, view controls, breadcrumb, animation player */
 @utility glass {
   background-color: var(--glass-bg);

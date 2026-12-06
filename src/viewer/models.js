@@ -174,8 +174,8 @@ export function disposeModel(model) {
   }
 }
 
-// A highlighted part is drawn by its own meshes, made once per part and shared by the
-// highlight and the outline effect.
+// A part with a look of its own (highlighted, or kept solid while the rest is ghosted) is
+// drawn by its own meshes, made once per part and shared with the outline effect.
 const highlightMeshes = new WeakMap()
 
 export function partMeshes(part) {
@@ -188,6 +188,8 @@ export function partMeshes(part) {
       copy.matrixWorldNeedsUpdate = true
       copy.userData.partId = mesh.userData.partId
       copy.raycast = lazyRaycast
+      // Drawn after ghosted glass, which has the default order 0.
+      copy.renderOrder = 2
       return copy
     })
     highlightMeshes.set(part, list)

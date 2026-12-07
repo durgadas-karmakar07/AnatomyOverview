@@ -3,6 +3,7 @@ import { IconLink } from '@tabler/icons-react'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { SIDE_LABELS, layerLabel } from './components/labels.js'
 import LayersPanel from './components/LayersPanel.jsx'
+import SearchBox from './components/SearchBox.jsx'
 import SelectionDetails from './components/SelectionDetails.jsx'
 import StageControls from './components/StageControls.jsx'
 import { textButton } from './components/ui.js'
@@ -98,21 +99,25 @@ export default function App() {
   useLinkSync()
 
   return (
-    <div className="grid h-dvh grid-rows-[62px_minmax(0,1fr)]">
-      <header className="flex items-center gap-5 border-b border-line bg-panel px-4 sm:px-5">
-        <a href="/" className="flex items-center gap-3 rounded-control">
-          <img src="/favicon.svg" alt="" width="34" height="34" />
-          <span>
-            <span className="block font-serif text-brand font-medium text-text">
+    <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[62px_minmax(0,1fr)]">
+      <header className="flex items-center gap-2 border-b border-line bg-panel px-3 sm:gap-5 sm:px-5">
+        {/* On the narrowest phones the name shortens rather than pushing the buttons off screen. */}
+        <a href="/" className="flex min-w-0 items-center gap-3 rounded-control">
+          <img src="/favicon.svg" alt="" width="34" height="34" className="shrink-0" />
+          <span className="min-w-0">
+            <span className="block truncate font-serif text-brand font-medium text-text">
               AnatomyOverview
             </span>
             <span className="hidden text-small text-text-muted sm:block">3D anatomy atlas</span>
           </span>
         </a>
+        <div className="ml-auto flex shrink-0 items-center gap-2 md:mx-auto">
+          <SearchBox />
+        </div>
         <button
           type="button"
           title="Copy a link to this exact view"
-          className={`${textButton} ml-auto`}
+          className={`${textButton} shrink-0 md:ml-0`}
           onClick={copyLink}
         >
           <IconLink size={18} stroke={1.5} aria-hidden="true" />

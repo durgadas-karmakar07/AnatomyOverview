@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { compressIds } from '../viewer/data.js'
 import { decodeView, encodeView } from '../viewer/link.js'
 import { useViewer } from '../viewer/store.js'
 
@@ -27,9 +28,15 @@ function viewOf(state) {
   }
 }
 
+/** The text after "#" for a state: long part lists are written as whole groups. */
+function hashOf(state) {
+  const shorten = (list) => (state.index ? compressIds(state.index, list) : list)
+  return encodeView(viewOf(state), shorten)
+}
+
 /** The address of the current view, for the Copy link button. */
 export function currentLink() {
-  const hash = encodeView(viewOf(useViewer.getState()))
+  const hash = hashOf(useViewer.getState())
   return `${window.location.origin}${window.location.pathname}${hash ? `#${hash}` : ''}`
 }
 
@@ -51,7 +58,7 @@ export function useLinkSync() {
 
     let timer = null
     const write = () => {
-      const hash = encodeView(viewOf(useViewer.getState()))
+      const hash = hashOf(useViewer.getState())
       if (hash === written) return
       written = hash
       const { pathname, search } = window.location

@@ -23,6 +23,9 @@ export default function SelectionDetails() {
           <h3 className="mt-3 font-serif text-title font-medium text-balance text-text">
             {part.name}
           </h3>
+          {part.latin && (
+            <p className="mt-1 font-serif text-latin text-text-body italic">{part.latin}</p>
+          )}
           {SIDE_LABELS[part.side] && (
             <p className="mt-1 text-ui text-text-muted">{SIDE_LABELS[part.side]}</p>
           )}

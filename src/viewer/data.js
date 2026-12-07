@@ -14,7 +14,9 @@ const INNER_DETAIL_OF = new Set(['liver', 'stomach'])
 /**
  * Lookups over structures.json: entries by id, systems by id (with their part count),
  * parts by system and original model node name, and for every part its colour key, its
- * layer and whether it is an inner detail. Layers get their part counts.
+ * layer and whether it is an inner detail. Layers get their part counts. `partsUnder(id)`
+ * lists the parts in a branch of the tree (a part counts itself), `ownParts(id)` only those
+ * of the branch's own system, and `roots` are the top groups in file order.
  */
 export function buildIndex(json) {
   const byId = new Map(json.structures.map((structure) => [structure.id, structure]))
@@ -39,6 +41,30 @@ export function buildIndex(json) {
     if (system) system.parts += 1
   }
 
+  const under = new Map()
+  const partsUnder = (id) => {
+    if (under.has(id)) return under.get(id)
+    under.set(id, []) // guards against a cycle in the data
+    const structure = byId.get(id)
+    const list = structure?.mesh ? [id] : []
+    for (const child of structure?.children ?? []) list.push(...partsUnder(child))
+    under.set(id, list)
+    return list
+  }
+
+  // The parts of a branch that belong to its own system: the muscle attachment areas filed
+  // under each bone belong to another system, so "Bones of upper limb" means the bones.
+  const own = new Map()
+  const ownParts = (id) => {
+    if (!own.has(id)) {
+      const system = byId.get(id)?.system
+      const all = partsUnder(id)
+      const same = all.filter((part) => byId.get(part)?.system === system)
+      own.set(id, same.length ? same : all)
+    }
+    return own.get(id)
+  }
+
   return {
     byId,
     systems,
@@ -46,6 +72,9 @@ export function buildIndex(json) {
     layers,
     layerParts,
     innerDetails,
+    roots: json.structures.filter((structure) => !structure.parent).map((s) => s.id),
+    partsUnder,
+    ownParts,
     partByNode: (system, node) => byNode.get(nodeKey(system, node)) ?? null,
   }
 }
@@ -85,4 +114,40 @@ export async function fetchWithProgress(url, onProgress, signal) {
 export function modelUrl(index, systemId, variant) {
   const system = index.systems.get(systemId)
   return new URL(system.models[variant], DATA_URL).href
+}
+
+/**
+ * Writes a list of parts as briefly as possible for a link: a group whose parts are all in
+ * the list stands for them. Parts keep their own id, since a part's children are separate.
+ */
+export function compressIds(index, ids) {
+  const wanted = new Set(ids)
+  const out = []
+  const seen = new Set()
+  const visit = (id) => {
+    if (seen.has(id)) return
+    seen.add(id)
+    const structure = index.byId.get(id)
+    const parts = index.partsUnder(id)
+    if (!structure || !parts.some((part) => wanted.has(part))) return
+    if (!structure.mesh && parts.every((part) => wanted.has(part))) {
+      out.push(id)
+      return
+    }
+    if (structure.mesh && wanted.has(id)) out.push(id)
+    for (const child of structure.children ?? []) visit(child)
+  }
+  for (const root of index.roots) visit(root)
+  const covered = new Set(expandIds(index, out))
+  return [...out, ...ids.filter((id) => !covered.has(id))]
+}
+
+/** The parts a list from a link stands for: group ids become their parts. */
+export function expandIds(index, ids) {
+  const parts = ids.flatMap((id) => {
+    const structure = index.byId.get(id)
+    if (!structure) return []
+    return structure.mesh ? [id] : index.partsUnder(id)
+  })
+  return [...new Set(parts)]
 }

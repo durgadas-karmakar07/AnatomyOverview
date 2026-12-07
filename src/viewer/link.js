@@ -9,8 +9,11 @@ const round = (value, digits = 3) => Number(value.toFixed(digits))
 const ids = (list) => list.join(',')
 const splitIds = (text) => (text ? text.split(',').filter(Boolean) : [])
 
-/** Turns a view into the text after "#". Returns '' for the opening view. */
-export function encodeView(view) {
+/**
+ * Turns a view into the text after "#". Returns '' for the opening view. `shorten` may
+ * write long lists of parts briefly (whole groups instead of their parts).
+ */
+export function encodeView(view, shorten = (list) => list) {
   const params = new URLSearchParams()
 
   const shown = LAYERS.filter((layer) => view.layers[layer.id]?.visible).map((layer) => {
@@ -20,9 +23,9 @@ export function encodeView(view) {
   if (shown.join(',') !== FIRST_LAYER) params.set('on', shown.join(',') || '-')
 
   if (view.selected?.length) params.set('sel', ids(view.selected))
-  if (view.hidden?.length) params.set('hide', ids(view.hidden))
+  if (view.hidden?.length) params.set('hide', ids(shorten(view.hidden)))
   if (view.focus?.ids.length)
-    params.set(view.focus.mode === 'ghost' ? 'ghost' : 'iso', ids(view.focus.ids))
+    params.set(view.focus.mode === 'ghost' ? 'ghost' : 'iso', ids(shorten(view.focus.ids)))
   if (view.side && view.side !== 'both') params.set('side', view.side)
   if (view.peel > 0) params.set('peel', String(round(view.peel, 2)))
   if (view.mode === 'capsule') params.set('mode', 'capsule')

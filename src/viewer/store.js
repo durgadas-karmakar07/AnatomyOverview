@@ -1,8 +1,8 @@
 // Shared state of the 3D view: layers, peel, body side, selection, hidden parts, isolate and
 // ghost, undo and redo, camera and quality.
 import { create } from 'zustand'
-import { fetchIndex, fetchWithProgress, modelUrl } from './data.js'
-import { FIRST_LAYER, LAYERS, LAYER_BY_ID } from './layers.js'
+import { expandIds, fetchIndex, fetchWithProgress, modelUrl } from './data.js'
+import { FIRST_LAYER, LAYERS, LAYER_BY_ID, peelFactor, sideAllows } from './layers.js'
 import {
   browserEnv,
   isPhoneLike,
@@ -11,7 +11,7 @@ import {
   outlinesEnabled,
   saveQuality,
 } from './quality.js'
-import { partTest } from './visibility.js'
+import { GHOST_OPACITY, partTest } from './visibility.js'
 
 const inBrowser = typeof window !== 'undefined'
 const env = inBrowser
@@ -106,6 +106,12 @@ export const useViewer = create((set, get) => {
     set((state) => ({ past: [...state.past, snapshot(state)].slice(-HISTORY_LIMIT), future: [] }))
   }
 
+  // Flies to parts now if they are loaded, or as soon as their models arrive.
+  const flyWhenLoaded = (ids) => {
+    if (ids.every((id) => get().parts.has(id))) get().sendCamera('fly', { ids })
+    else set({ pendingFly: ids })
+  }
+
   const restore = (saved) => {
     set(saved)
     loadVisibleLayers()
@@ -152,6 +158,8 @@ export const useViewer = create((set, get) => {
     cameraView: null,
     /** A camera view from a link, applied once the body is framed. */
     pendingCamera: null,
+    /** Parts to fly to once their models have loaded (search and tree results). */
+    pendingFly: null,
     toast: null,
 
     async start() {
@@ -160,15 +168,15 @@ export const useViewer = create((set, get) => {
       set({ indexStatus: 'loading' })
       try {
         const index = await fetchIndex()
-        // Ids from a link that the data does not know are left out.
-        const known = (list) => list.filter((id) => index.byId.has(id))
+        // A link may name groups (written for short links) or ids the data does not know:
+        // groups become their parts and unknown ids are left out.
         set((state) => ({
           index,
           indexStatus: 'ready',
-          hidden: known(state.hidden),
-          focus: state.focus ? { ...state.focus, ids: known(state.focus.ids) } : null,
+          hidden: expandIds(index, state.hidden),
+          focus: state.focus ? { ...state.focus, ids: expandIds(index, state.focus.ids) } : null,
         }))
-        setSelection(known(get().selectedIds))
+        setSelection(get().selectedIds.filter((id) => index.byId.get(id)?.mesh))
         loadVisibleLayers()
       } catch {
         set({ indexStatus: 'error' })
@@ -212,6 +220,11 @@ export const useViewer = create((set, get) => {
         })
         patchSystem(id, { status: 'ready', progress: 1 })
         if (previous) disposeModel(previous)
+        const pending = get().pendingFly
+        if (pending?.every((part) => get().parts.has(part))) {
+          set({ pendingFly: null })
+          get().sendCamera('fly', { ids: pending })
+        }
       } catch {
         if (!controller.signal.aborted) patchSystem(id, { status: 'error' })
       } finally {
@@ -329,6 +342,89 @@ export const useViewer = create((set, get) => {
       set({ focus: null })
     },
 
+    /**
+     * Shows a search or tree result. A part is selected; a group is kept solid while the
+     * rest turns to glass; a layer is shown with the other layers faded. Whatever stands in
+     * the way (layer off, peeled, hidden, other body side, Isolate) is cleared, as one undo
+     * step, and the camera flies to it.
+     */
+    showStructure(target) {
+      const { index } = get()
+      if (!index) return
+      if (target.startsWith('layer:')) {
+        get().focusLayer(target.slice('layer:'.length))
+        return
+      }
+      const structure = index.byId.get(target)
+      // A part stands for itself, and a group for the parts of its own system: the muscle
+      // attachment areas filed under bones are separate parts of another system.
+      const ids = structure?.mesh ? [target] : index.ownParts(target)
+      if (!structure || !ids.length) return
+      record()
+      const state = get()
+      const wanted = new Set(ids)
+      const neededLayers = new Set(ids.map((id) => index.layers.get(id)))
+      const layers = { ...state.layers }
+      for (const layerId of neededLayers) {
+        const layer = layers[layerId]
+        layers[layerId] = { ...layer, visible: true, opacity: layer.opacity || 1 }
+      }
+      const peeled = [...neededLayers].some((layerId) => peelFactor(layerId, state.peel) < 0.5)
+      const offSide = ids.some((id) => !sideAllows(index.byId.get(id)?.side, state.side))
+      const keepsFocus = state.focus && ids.every((id) => state.focus.ids.includes(id))
+      set({
+        layers,
+        solo: null,
+        hidden: state.hidden.filter((id) => !wanted.has(id)),
+        side: offSide ? 'both' : state.side,
+        peel: peeled ? 0 : state.peel,
+        focus: structure.mesh ? (keepsFocus ? state.focus : null) : { mode: 'ghost', ids },
+      })
+      setSelection(structure.mesh ? [target] : [])
+      loadVisibleLayers()
+      flyWhenLoaded(ids)
+    },
+
+    /** Shows one layer in full, fades every other visible layer, and flies to it. */
+    focusLayer(layerId) {
+      if (!LAYER_BY_ID.has(layerId)) return
+      record()
+      const layers = Object.fromEntries(
+        Object.values(get().layers).map((layer) => {
+          if (layer.id === layerId) return [layer.id, { ...layer, visible: true, opacity: 1 }]
+          if (!layer.visible) return [layer.id, layer]
+          return [layer.id, { ...layer, opacity: Math.min(layer.opacity, GHOST_OPACITY) }]
+        }),
+      )
+      set({ layers, solo: null, focus: null, peel: 0 })
+      loadVisibleLayers()
+      dropHiddenParts()
+      const { index } = get()
+      if (index) {
+        flyWhenLoaded([...index.layers].filter(([, id]) => id === layerId).map(([part]) => part))
+      }
+    },
+
+    /** Hides or shows the parts of a tree branch (showing also turns their layers on). */
+    setBranchHidden(id, hide) {
+      const { index, hidden, layers } = get()
+      const ids = index?.ownParts(id) ?? []
+      if (!ids.length) return
+      record()
+      if (hide) {
+        set({ hidden: [...new Set([...hidden, ...ids])] })
+      } else {
+        const shown = new Set(ids)
+        const next = { ...layers }
+        for (const layerId of new Set(ids.map((part) => index.layers.get(part)))) {
+          next[layerId] = { ...next[layerId], visible: true }
+        }
+        set({ hidden: hidden.filter((part) => !shown.has(part)), layers: next, solo: null })
+        loadVisibleLayers()
+      }
+      dropHiddenParts()
+    },
+
     hideSelected() {
       const { selectedIds, hidden } = get()
       if (!selectedIds.length) return
@@ -404,11 +500,14 @@ export const useViewer = create((set, get) => {
             ]),
           )
         : initialLayers()
+      // Once the data is loaded, groups named in the link become their parts at once.
+      const { index } = get()
+      const expand = (list) => (index ? expandIds(index, list) : list)
       set({
         layers,
         solo: null,
-        hidden: view.hidden,
-        focus: view.focus,
+        hidden: expand(view.hidden),
+        focus: view.focus ? { ...view.focus, ids: expand(view.focus.ids) } : null,
         side: view.side,
         peel: view.peel,
         cameraMode: view.mode,

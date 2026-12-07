@@ -202,3 +202,64 @@ describe('selection tools', () => {
     expect(state.past).toHaveLength(0)
   })
 })
+
+describe('search and tree actions', () => {
+  it('shows a part from search: its layer on, selected, one undo step', () => {
+    const viewer = useViewer.getState()
+    viewer.setSide('right')
+    viewer.select('femur-left')
+    useViewer.setState({ hidden: ['gracilis-left'], past: [] })
+    viewer.showStructure('gracilis-left')
+    const state = useViewer.getState()
+    expect(state.layers.muscles.visible).toBe(true)
+    expect(state.hidden).toEqual([])
+    expect(state.side).toBe('both')
+    expect(state.selectedIds).toEqual(['gracilis-left'])
+    expect(state.past).toHaveLength(1)
+  })
+
+  it('shows a part without its children', () => {
+    useViewer.setState({
+      index: buildIndex({
+        systems: [{ id: 'skeletal', models: {} }],
+        structures: [
+          { id: 'femur-left', system: 'skeletal', mesh: { node: 'F' }, children: ['add-ins'] },
+          { id: 'add-ins', system: 'insertions', parent: 'femur-left', mesh: { node: 'A' } },
+        ],
+      }),
+    })
+    useViewer.getState().showStructure('femur-left')
+    const state = useViewer.getState()
+    expect(state.layers.attachments.visible).toBe(false)
+    expect(state.pendingFly).toEqual(['femur-left'])
+  })
+
+  it('flies at once when the part is loaded, or once its model arrives', () => {
+    const viewer = useViewer.getState()
+    viewer.showStructure('sacrum')
+    expect(useViewer.getState().pendingFly).toEqual(['sacrum'])
+    useViewer.setState({ parts: new Map([['sacrum', {}]]), pendingFly: null })
+    viewer.showStructure('sacrum')
+    expect(useViewer.getState().command).toMatchObject({ type: 'fly', ids: ['sacrum'] })
+  })
+
+  it('shows a layer in full and fades the others', () => {
+    const viewer = useViewer.getState()
+    viewer.setLayerVisible('muscles', true)
+    viewer.showStructure('layer:skeleton')
+    const state = useViewer.getState()
+    expect(state.layers.skeleton).toMatchObject({ visible: true, opacity: 1 })
+    expect(state.layers.muscles.opacity).toBeLessThan(0.2)
+  })
+
+  it('hides a branch from the tree and shows it again with its layer', () => {
+    const viewer = useViewer.getState()
+    viewer.setBranchHidden('femur-left', true)
+    expect(useViewer.getState().hidden).toEqual(['femur-left'])
+    viewer.setLayerVisible('skeleton', false)
+    viewer.setBranchHidden('femur-left', false)
+    const state = useViewer.getState()
+    expect(state.hidden).toEqual([])
+    expect(state.layers.skeleton.visible).toBe(true)
+  })
+})

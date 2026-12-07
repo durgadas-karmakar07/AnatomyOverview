@@ -1,0 +1,82 @@
+// Search over every part, group and layer: English names, Latin names (TA2) and layer
+// names, tolerant of typos ("femer" finds Femur). The index is built the first time the
+// search is used, so it costs nothing on the first visit.
+import { LAYERS } from './layers.js'
+
+const MAX_RESULTS = 40
+
+/** The layer a structure belongs to: its own for a part, its first part's for a group. */
+export function layerOfStructure(index, id) {
+  const first = index.ownParts(id)[0]
+  return first ? index.layers.get(first) : null
+}
+
+export function searchDocuments(index) {
+  const documents = []
+  for (const structure of index.byId.values()) {
+    const parts = index.ownParts(structure.id).length
+    if (!parts) continue
+    documents.push({
+      id: structure.id,
+      name: structure.name,
+      latin: structure.latin ?? '',
+      alias: '',
+      type: structure.mesh ? 'part' : 'group',
+      layer: layerOfStructure(index, structure.id),
+      side: structure.side ?? null,
+      parts,
+    })
+  }
+  for (const layer of LAYERS) {
+    documents.push({
+      id: `layer:${layer.id}`,
+      name: layer.label,
+      latin: '',
+      alias: `${layer.label} system`,
+      type: 'layer',
+      layer: layer.id,
+      side: null,
+      parts: index.layerParts.get(layer.id) ?? 0,
+    })
+  }
+  return documents
+}
+
+export async function createSearch(index) {
+  const { default: MiniSearch } = await import('minisearch')
+  const search = new MiniSearch({
+    fields: ['name', 'latin', 'alias'],
+    storeFields: ['name', 'latin', 'type', 'layer', 'side', 'parts'],
+    searchOptions: {
+      prefix: true,
+      fuzzy: 0.2,
+      combineWith: 'AND',
+      boost: { name: 2, alias: 2 },
+      // Layers and whole organs rank above the many small parts that share a word.
+      boostDocument: (id, term, stored) => (stored?.type === 'layer' ? 1.6 : 1),
+    },
+  })
+  search.addAll(searchDocuments(index))
+  return search
+}
+
+/**
+ * Runs a query and groups the results by layer, best group first. With `layer` set, only
+ * that layer's results are kept. Returns { groups: [{ layer, results }], layers } where
+ * `layers` lists every layer that had results, for the filter chips.
+ */
+export function runSearch(search, query, layer = null) {
+  const found = query.trim() ? search.search(query.trim()) : []
+  const layers = [...new Set(found.map((result) => result.layer).filter(Boolean))]
+  const kept = (layer ? found.filter((result) => result.layer === layer) : found).slice(
+    0,
+    MAX_RESULTS,
+  )
+  const groups = new Map()
+  for (const result of kept) {
+    const key = result.layer ?? 'other'
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(result)
+  }
+  return { groups: [...groups].map(([key, results]) => ({ layer: key, results })), layers }
+}

@@ -280,6 +280,9 @@ function SelectionCard() {
             {SIDE_LABELS[part.side] && <span>· {SIDE_LABELS[part.side]}</span>}
           </p>
           <p className="mt-0.5 font-serif text-brand font-medium text-text">{part.name}</p>
+          {part.latin && (
+            <p className="truncate font-serif text-small text-text-muted italic">{part.latin}</p>
+          )}
         </div>
         <button
           type="button"

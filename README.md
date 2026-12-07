@@ -39,6 +39,9 @@ node pipeline/models/export-all.js --blender <path to blender> --blend ../raw/mo
 # build structures.json from the inventory and the exported models
 node pipeline/models/structures.js --inventory ../raw/reports/inventory-evaluated.json --data ../AnatomyOverview-data --review ../raw/reports/structures-review.json
 
+# add Latin names from TA2.csv (Z-Anatomy repository, pinned to one revision)
+node pipeline/models/latin.js --ta2 ../raw/z-anatomy/ta2/TA2.csv --data ../AnatomyOverview-data --revision ba601dcd58059ae2d8502fc712e0743efaaf6c02 --review ../raw/reports/latin-review.json
+
 # check structures.json, part names and file sizes in the data repository
 node pipeline/models/validate.js --data ../AnatomyOverview-data
 

@@ -18,6 +18,7 @@ AnatomyOverview is built on the work of many people. Every library, font, model 
 | [postprocessing](https://github.com/pmndrs/postprocessing) and @react-three/postprocessing | Hover and selection outlines      | Zlib; MIT |
 | [Zustand](https://github.com/pmndrs/zustand)                                               | App state                         | MIT       |
 | [Tabler Icons](https://tabler.io/icons) (@tabler/icons-react)                              | Icons                             | MIT       |
+| [MiniSearch](https://github.com/lucaong/minisearch)                                        | Typo-tolerant search              | MIT       |
 
 ## Development tools
 

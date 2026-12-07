@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useRef } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { IconLink } from '@tabler/icons-react'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import IconRail from './components/IconRail.jsx'
 import { SIDE_LABELS, layerLabel } from './components/labels.js'
 import LayersPanel from './components/LayersPanel.jsx'
 import SearchBox from './components/SearchBox.jsx'
@@ -92,8 +93,27 @@ function StageDescription() {
   )
 }
 
+/**
+ * The layers panel as a drawer below 1280 px: which tab it shows, or null when closed.
+ * Closing returns focus to the button that opened it.
+ */
+function usePanelDrawer() {
+  const [panel, setPanel] = useState(null)
+  const opener = useRef(null)
+  const openPanel = useCallback((id, button) => {
+    opener.current = button
+    setPanel((current) => (current === id ? null : id))
+  }, [])
+  const closePanel = useCallback(() => {
+    setPanel(null)
+    opener.current?.focus()
+  }, [])
+  return { panel, setPanel, openPanel, closePanel }
+}
+
 export default function App() {
   const stageRef = useRef(null)
+  const { panel, setPanel, openPanel, closePanel } = usePanelDrawer()
   useShortcuts()
   // Reads the view from the address bar, starts loading, and keeps the address up to date.
   useLinkSync()
@@ -126,7 +146,9 @@ export default function App() {
         </button>
       </header>
 
-      <main className="grid min-h-0 grid-cols-1 xl:grid-cols-[256px_minmax(0,1fr)_368px]">
+      {/* Phones: the 3D view only. 768 px: icon rail. 1024 px: details column. 1280 px: layers panel. */}
+      <main className="grid min-h-0 grid-cols-1 md:grid-cols-[64px_minmax(0,1fr)] lg:grid-cols-[64px_minmax(0,1fr)_368px] xl:grid-cols-[256px_minmax(0,1fr)_368px]">
+        <IconRail panel={panel} onOpen={openPanel} />
         <aside
           aria-label="Layers"
           className="hidden min-h-0 border-r border-line bg-panel p-5 xl:block"
@@ -148,10 +170,16 @@ export default function App() {
               </div>
             </Suspense>
           </ErrorBoundary>
-          <StageControls stageRef={stageRef} />
+          <StageControls
+            stageRef={stageRef}
+            panel={panel}
+            onOpenPanel={openPanel}
+            onClosePanel={closePanel}
+            onPanelTab={setPanel}
+          />
         </section>
 
-        <aside aria-label="Details" className="hidden border-l border-line bg-panel p-5 xl:block">
+        <aside aria-label="Details" className="hidden border-l border-line bg-panel p-5 lg:block">
           <SelectionDetails />
         </aside>
       </main>

@@ -13,7 +13,15 @@ import { useViewer } from '../viewer/store.js'
 const toolClass =
   'inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-card px-2.5 text-ui whitespace-nowrap text-text-body transition-[background-color,color,transform] duration-(--duration-fast) ease-standard hover:bg-panel-2 hover:text-text active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-9 md:min-w-9'
 
-function Tool({ icon: Icon, label, shortcut, pressed, disabled, onClick, showLabel = true }) {
+// From 1024 to 1279 px the details column leaves the 3D view too narrow for every label.
+const LABEL = {
+  always: 'sr-only md:not-sr-only md:whitespace-nowrap',
+  roomy:
+    'sr-only md:not-sr-only md:whitespace-nowrap lg:sr-only xl:not-sr-only xl:whitespace-nowrap',
+  never: 'sr-only',
+}
+
+function Tool({ icon: Icon, label, shortcut, pressed, disabled, onClick, labelShown = 'always' }) {
   return (
     <button
       type="button"
@@ -24,9 +32,7 @@ function Tool({ icon: Icon, label, shortcut, pressed, disabled, onClick, showLab
       onClick={onClick}
     >
       <Icon size={18} stroke={1.5} aria-hidden="true" />
-      <span className={showLabel ? 'sr-only md:not-sr-only md:whitespace-nowrap' : 'sr-only'}>
-        {label}
-      </span>
+      <span className={LABEL[labelShown]}>{label}</span>
     </button>
   )
 }
@@ -72,6 +78,7 @@ export default function ToolBar() {
       <Tool
         icon={IconEye}
         label={hiddenCount ? `Unhide all (${hiddenCount})` : 'Unhide all'}
+        labelShown="roomy"
         disabled={!hiddenCount}
         onClick={() => viewer().unhideAll()}
       />
@@ -79,6 +86,7 @@ export default function ToolBar() {
         icon={IconSquaresSelected}
         label="Multi-select"
         shortcut="Shift + click"
+        labelShown="roomy"
         pressed={multiSelect}
         onClick={() => viewer().setMultiSelect(!multiSelect)}
       />
@@ -87,7 +95,7 @@ export default function ToolBar() {
         icon={IconArrowBackUp}
         label="Undo"
         shortcut="Ctrl + Z"
-        showLabel={false}
+        labelShown="never"
         disabled={!canUndo}
         onClick={() => viewer().undo()}
       />
@@ -95,7 +103,7 @@ export default function ToolBar() {
         icon={IconArrowForwardUp}
         label="Redo"
         shortcut="Ctrl + Y"
-        showLabel={false}
+        labelShown="never"
         disabled={!canRedo}
         onClick={() => viewer().redo()}
       />

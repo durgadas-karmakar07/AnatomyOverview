@@ -62,7 +62,8 @@ function cameraView(controls, camera) {
 function frontView(controls, box, smooth, canvas) {
   const center = box.getCenter(new Vector3())
   const size = box.getSize(new Vector3())
-  const covered = canvas.clientWidth < 768 ? 210 : 110
+  // The phone layout depends on the window width; from 768 px the icon rail takes 64 px of it.
+  const covered = window.matchMedia('(min-width: 768px)').matches ? 110 : 210
   const margin = canvas.clientHeight / Math.max(canvas.clientHeight - covered, 1)
   const distance = controls.getDistanceToFitBox(size.x, size.y, size.z) * margin
   controls.setFocalOffset(0, 0, 0, smooth)

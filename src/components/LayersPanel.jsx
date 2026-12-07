@@ -253,10 +253,19 @@ const TABS = [
   { id: 'parts', label: 'Parts' },
 ]
 
-export default function LayersPanel({ onClose, closeRef, idPrefix = 'panel' }) {
+/** `tab` and `onTabChange` are optional: without them the panel keeps its own tab. */
+export default function LayersPanel({
+  tab: chosenTab,
+  onTabChange,
+  onClose,
+  closeRef,
+  idPrefix = 'panel',
+}) {
   const indexStatus = useViewer((state) => state.indexStatus)
   const start = useViewer((state) => state.start)
-  const [tab, setTab] = useState('layers')
+  const [ownTab, setOwnTab] = useState('layers')
+  const tab = chosenTab ?? ownTab
+  const setTab = onTabChange ?? setOwnTab
 
   const onTabKey = (event) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return

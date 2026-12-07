@@ -1,6 +1,7 @@
 // Everything that floats over the 3D view: camera style, view controls, peel slider,
-// loading status, hover label, selected part, and the layers drawer on smaller screens.
-import { useCallback, useEffect, useRef, useState } from 'react'
+// loading status, hover label, selected part, and the layers and details drawers on
+// smaller screens.
+import { useEffect, useRef } from 'react'
 import {
   IconFocusCentered,
   IconHome,
@@ -14,6 +15,7 @@ import { LAYERS, PEEL_MAX, peelStop } from '../viewer/layers.js'
 import { useViewer } from '../viewer/store.js'
 import { SIDE_LABELS, layerDot, layerLabel } from './labels.js'
 import LayersPanel from './LayersPanel.jsx'
+import SelectionDetails from './SelectionDetails.jsx'
 import SelectionTray from './SelectionTray.jsx'
 import Toast from './Toast.jsx'
 import ToolBar from './ToolBar.jsx'
@@ -258,8 +260,7 @@ function HoverLabel({ stageRef }) {
   )
 }
 
-/** The selected part, for screens without the details column. */
-/** The selected part, for screens without the details column; several parts use the tray. */
+/** The selected part on phones; several parts use the tray. */
 function SelectionCard() {
   const selectedId = useViewer((state) =>
     state.selectedIds.length === 1 ? state.selectedId : null,
@@ -271,7 +272,7 @@ function SelectionCard() {
   if (!part) return null
 
   return (
-    <div className="glass pointer-events-auto absolute inset-x-3 bottom-[136px] rounded-float p-3 md:right-auto md:bottom-[86px] md:left-1/2 md:w-[min(420px,calc(100%-320px))] md:-translate-x-1/2 xl:hidden">
+    <div className="glass pointer-events-auto absolute inset-x-3 bottom-[136px] rounded-float p-3 md:hidden">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-micro text-text-muted">
@@ -307,7 +308,25 @@ function SelectionCard() {
   )
 }
 
-function LayersDrawer({ onClose }) {
+/**
+ * The details of the selected part from 768 to 1023 px, as a drawer on the right below the
+ * view controls and above the toolbar. Several selected parts use the tray instead.
+ */
+function DetailsDrawer() {
+  const single = useViewer((state) => state.selectedIds.length === 1)
+  if (!single) return null
+
+  return (
+    <aside
+      aria-label="Details"
+      className="glass pointer-events-auto absolute top-[240px] right-3 bottom-[76px] hidden w-[300px] animate-[drawer-in_var(--duration-slow)_var(--ease-emphasized)] overflow-y-auto rounded-float p-5 md:block lg:hidden"
+    >
+      <SelectionDetails />
+    </aside>
+  )
+}
+
+function LayersDrawer({ tab, onTabChange, onClose }) {
   const closeRef = useRef(null)
 
   useEffect(() => {
@@ -328,30 +347,32 @@ function LayersDrawer({ onClose }) {
       aria-label="Layers"
       className="glass pointer-events-auto absolute inset-y-3 left-3 z-20 w-[min(300px,calc(100%-24px))] rounded-float p-4 xl:hidden"
     >
-      <LayersPanel onClose={onClose} closeRef={closeRef} idPrefix="drawer" />
+      <LayersPanel
+        tab={tab}
+        onTabChange={onTabChange}
+        onClose={onClose}
+        closeRef={closeRef}
+        idPrefix="drawer"
+      />
     </div>
   )
 }
 
-export default function StageControls({ stageRef }) {
-  const [layersOpen, setLayersOpen] = useState(false)
-  const layersButton = useRef(null)
-  const closeLayers = useCallback(() => {
-    setLayersOpen(false)
-    layersButton.current?.focus()
-  }, [])
-
+/**
+ * `panel` is the tab the layers drawer shows below 1280 px, or null when it is closed. On
+ * phones the Layers button opens it; from 768 px the icon rail does.
+ */
+export default function StageControls({ stageRef, panel, onOpenPanel, onClosePanel, onPanelTab }) {
   return (
     <div className="pointer-events-none absolute inset-0">
       <StageMessage />
       <HoverLabel stageRef={stageRef} />
       <div className="pointer-events-auto absolute top-3 left-3 flex gap-2 md:top-4 md:left-4">
         <button
-          ref={layersButton}
           type="button"
-          aria-expanded={layersOpen}
-          className={`${textButton} glass xl:hidden`}
-          onClick={() => setLayersOpen((open) => !open)}
+          aria-expanded={panel !== null}
+          className={`${textButton} glass md:hidden`}
+          onClick={(event) => (panel ? onClosePanel() : onOpenPanel('layers', event.currentTarget))}
         >
           <IconStack2 size={18} stroke={1.5} aria-hidden="true" />
           Layers
@@ -362,10 +383,11 @@ export default function StageControls({ stageRef }) {
       <PeelSlider />
       <LoadingStatus />
       <SelectionCard />
+      <DetailsDrawer />
       <SelectionTray />
       <ToolBar />
       <Toast />
-      {layersOpen && <LayersDrawer onClose={closeLayers} />}
+      {panel && <LayersDrawer tab={panel} onTabChange={onPanelTab} onClose={onClosePanel} />}
     </div>
   )
 }

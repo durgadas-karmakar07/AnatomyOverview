@@ -42,3 +42,7 @@ Self-hosted through [Fontsource](https://fontsource.org).
 ## 3D models and content
 
 Models and text are served from [AnatomyOverview-data](https://github.com/durgadas-karmakar07/AnatomyOverview-data). Their sources and licences are listed in that repository's CREDITS.md.
+
+## Screenshots
+
+The images in `screenshots/` are rendered from the app's own 3D view. They show the models of [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) (CC BY-SA 4.0), based on [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html) (CC BY-SA 2.1 Japan), and are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

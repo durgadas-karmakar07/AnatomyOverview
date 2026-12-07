@@ -21,10 +21,12 @@ import {
   IconUser,
   IconX,
 } from '@tabler/icons-react'
+import { useState } from 'react'
 import { LAYERS, LAYER_GROUPS } from '../viewer/layers.js'
 import { QUALITY_OPTIONS } from '../viewer/quality.js'
 import { useViewer } from '../viewer/store.js'
 import { layerTile } from './labels.js'
+import PartsTree from './PartsTree.jsx'
 import { iconButton, segment } from './ui.js'
 
 // One fixed icon per layer (design system, section 8).
@@ -246,14 +248,44 @@ function Settings({ idPrefix }) {
   )
 }
 
+const TABS = [
+  { id: 'layers', label: 'Layers' },
+  { id: 'parts', label: 'Parts' },
+]
+
 export default function LayersPanel({ onClose, closeRef, idPrefix = 'panel' }) {
   const indexStatus = useViewer((state) => state.indexStatus)
   const start = useViewer((state) => state.start)
+  const [tab, setTab] = useState('layers')
+
+  const onTabKey = (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+    event.preventDefault()
+    const next = tab === 'layers' ? 'parts' : 'layers'
+    setTab(next)
+    document.getElementById(`${idPrefix}-tab-${next}`)?.focus()
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-9 items-center justify-between">
-        <h2 className="text-section text-text-muted uppercase">Layers</h2>
+      <div className="flex min-h-9 items-center justify-between gap-2">
+        <div role="tablist" aria-label="Body" className="flex gap-1" onKeyDown={onTabKey}>
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              id={`${idPrefix}-tab-${item.id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              aria-controls={`${idPrefix}-panel-${item.id}`}
+              tabIndex={tab === item.id ? 0 : -1}
+              className="h-11 rounded-control px-2.5 text-section text-text-muted uppercase hover:text-text aria-selected:bg-panel-2 aria-selected:text-text md:h-8"
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
         {onClose && (
           <button
             ref={closeRef}
@@ -274,14 +306,28 @@ export default function LayersPanel({ onClose, closeRef, idPrefix = 'panel' }) {
           </button>
           .
         </p>
-      ) : (
-        <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-2">
+      ) : tab === 'layers' ? (
+        <div
+          id={`${idPrefix}-panel-layers`}
+          role="tabpanel"
+          aria-labelledby={`${idPrefix}-tab-layers`}
+          className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-2"
+        >
           {LAYER_GROUPS.map((group) => (
             <LayerSection key={group.id} group={group} idPrefix={idPrefix} />
           ))}
         </div>
+      ) : (
+        <div
+          id={`${idPrefix}-panel-parts`}
+          role="tabpanel"
+          aria-labelledby={`${idPrefix}-tab-parts`}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <PartsTree />
+        </div>
       )}
-      <Settings idPrefix={idPrefix} />
+      {tab === 'layers' && <Settings idPrefix={idPrefix} />}
     </div>
   )
 }

@@ -24,7 +24,9 @@ function Tool({ icon: Icon, label, shortcut, pressed, disabled, onClick, showLab
       onClick={onClick}
     >
       <Icon size={18} stroke={1.5} aria-hidden="true" />
-      <span className={showLabel ? 'sr-only md:not-sr-only' : 'sr-only'}>{label}</span>
+      <span className={showLabel ? 'sr-only md:not-sr-only md:whitespace-nowrap' : 'sr-only'}>
+        {label}
+      </span>
     </button>
   )
 }

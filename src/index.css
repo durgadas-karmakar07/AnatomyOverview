@@ -56,6 +56,10 @@
 
   --text-display: 56px;
   --text-display--line-height: 60px;
+  --text-display-sm: 40px;
+  --text-display-sm--line-height: 44px;
+  --text-lead: 17px;
+  --text-lead--line-height: 27px;
   --text-title: 38px;
   --text-title--line-height: 42px;
   --text-page: 32px;
@@ -179,6 +183,14 @@
   from {
     opacity: 0;
     transform: translateY(10px);
+  }
+}
+
+/* Detail panel open: slides 24 px and fades in. */
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
   }
 }
 

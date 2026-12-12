@@ -2,7 +2,10 @@
 import { colourKeyFor } from './colours.js'
 import { layerFor } from './layers.js'
 
-export const DATA_URL = 'https://durgadas-karmakar07.github.io/AnatomyOverview-data/'
+// While developing, VITE_DATA_URL (set in the shell before `npm run dev`) points the app at
+// a local copy of the data repository, to check new data before it is published.
+export const DATA_URL =
+  import.meta.env.VITE_DATA_URL || 'https://durgadas-karmakar07.github.io/AnatomyOverview-data/'
 
 const nodeKey = (system, node) => `${system}\n${node}`
 

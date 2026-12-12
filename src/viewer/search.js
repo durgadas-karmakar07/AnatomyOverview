@@ -1,5 +1,6 @@
-// Search over every part, group and layer: English names, Latin names (TA2) and layer
-// names, tolerant of typos ("femer" finds Femur). The index is built the first time the
+// Search over every part, group and layer: English names, Latin names (TA2), common
+// synonyms from Wikidata ("collarbone" finds Clavicle) and layer names, tolerant of typos
+// ("femer" finds Femur). The index is built the first time the
 // search is used, so it costs nothing on the first visit.
 import { LAYERS } from './layers.js'
 
@@ -21,6 +22,7 @@ export function searchDocuments(index) {
       name: structure.name,
       latin: structure.latin ?? '',
       alias: '',
+      synonyms: (structure.synonyms ?? []).join(', '),
       type: structure.mesh ? 'part' : 'group',
       layer: layerOfStructure(index, structure.id),
       side: structure.side ?? null,
@@ -33,6 +35,7 @@ export function searchDocuments(index) {
       name: layer.label,
       latin: '',
       alias: `${layer.label} system`,
+      synonyms: '',
       type: 'layer',
       layer: layer.id,
       side: null,
@@ -45,7 +48,7 @@ export function searchDocuments(index) {
 export async function createSearch(index) {
   const { default: MiniSearch } = await import('minisearch')
   const search = new MiniSearch({
-    fields: ['name', 'latin', 'alias'],
+    fields: ['name', 'latin', 'alias', 'synonyms'],
     storeFields: ['name', 'latin', 'type', 'layer', 'side', 'parts'],
     searchOptions: {
       prefix: true,

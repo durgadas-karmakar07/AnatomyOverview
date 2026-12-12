@@ -1,10 +1,12 @@
-// Checks structures.json and the model files of the data repository against the budgets.
+// Checks structures.json, the model files and the content files of the data repository:
+// ids, links between entries, size budgets, and a complete source for every text block.
 // Usage: node pipeline/models/validate.js --data ../AnatomyOverview-data
 // Exits with code 1 when any check fails.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SECTION_KEYS } from '../content/extract.js'
 import { meshNodeNames, readGlbJson } from './compress.js'
 
 export const BUDGETS = {
@@ -68,6 +70,15 @@ export function validate(index, files, nodes) {
     if (s?.kind !== undefined && !KINDS.includes(s.kind)) {
       problems.push(`${where}: unknown kind "${s.kind}"`)
     }
+    if (s?.wikidata !== undefined && !/^Q\d+$/.test(s.wikidata)) {
+      problems.push(`${where}: invalid Wikidata id "${s.wikidata}"`)
+    }
+    if (
+      s?.synonyms !== undefined &&
+      (!Array.isArray(s.synonyms) || s.synonyms.some((t) => typeof t !== 'string' || !t.trim()))
+    ) {
+      problems.push(`${where}: synonyms must be a list of names`)
+    }
     if (s?.mesh) {
       if (typeof s.mesh.file !== 'string' || typeof s.mesh.node !== 'string') {
         problems.push(`${where}: mesh needs "file" and "node"`)
@@ -121,6 +132,97 @@ export function validate(index, files, nodes) {
   return problems
 }
 
+const SOURCE_FIELDS = ['name', 'url', 'licence', 'revision', 'importedAt']
+const MODES = ['basic', 'mbbs']
+const isText = (text) => typeof text === 'string' && text.trim() !== ''
+
+function blockProblems(block) {
+  if (block?.type === 'p' || block?.type === 'h') return isText(block.text) ? null : 'empty text'
+  if (block?.type === 'list') {
+    return Array.isArray(block.items) && block.items.length && block.items.every(isText)
+      ? null
+      : 'empty list'
+  }
+  return `unknown block type "${block?.type}"`
+}
+
+/**
+ * Checks the content files (content/<Wikidata id>.json) against structures.json: every
+ * section names a source with URL, licence, revision and import date, every structure id
+ * exists, and `hasContent` is true exactly for the structures a content file lists.
+ * @param {object} index parsed structures.json
+ * @param {Map<string, object>} contents content file path -> parsed JSON
+ * @returns {string[]} problems found
+ */
+export function validateContent(index, contents) {
+  const problems = []
+  const byId = new Map((index.structures ?? []).map((s) => [s.id, s]))
+  const listed = new Set()
+  for (const [path, content] of contents) {
+    const id = /^content\/(Q\d+)\.json$/.exec(path)?.[1]
+    if (!id) {
+      problems.push(`${path}: content files are named content/<Wikidata id>.json`)
+      continue
+    }
+    if (content?.version !== 1) problems.push(`${path}: unknown version ${content?.version}`)
+    if (content?.id !== id) problems.push(`${path}: id "${content?.id}" does not match the file`)
+    if (!content?.structures?.length) problems.push(`${path}: lists no structures`)
+    for (const structureId of content?.structures ?? []) {
+      const structure = byId.get(structureId)
+      if (!structure) problems.push(`${path}: structure "${structureId}" does not exist`)
+      else if (structure.wikidata !== id) {
+        problems.push(`${path}: structure "${structureId}" has Wikidata id ${structure.wikidata}`)
+      } else listed.add(structureId)
+    }
+    const sources = content?.sources ?? {}
+    for (const [key, source] of Object.entries(sources)) {
+      for (const field of SOURCE_FIELDS) {
+        if (source?.[field] === undefined || source[field] === null || source[field] === '') {
+          problems.push(`${path}: source "${key}" has no ${field}`)
+        }
+      }
+    }
+    const sections = Object.entries(content?.sections ?? {})
+    if (!sections.length) problems.push(`${path}: has no sections`)
+    for (const [key, modes] of sections) {
+      if (!SECTION_KEYS.includes(key)) problems.push(`${path}: unknown section "${key}"`)
+      for (const [mode, section] of Object.entries(modes ?? {})) {
+        const where = `${path}: ${key}.${mode}`
+        if (!MODES.includes(mode)) problems.push(`${where}: unknown mode`)
+        if (!sources[section?.source])
+          problems.push(`${where}: source "${section?.source}" is not listed`)
+        const blocks = Array.isArray(section?.blocks) ? section.blocks : []
+        if (!blocks.some((block) => block?.type !== 'h')) problems.push(`${where}: has no text`)
+        blocks.forEach((block, i) => {
+          const problem = blockProblems(block)
+          if (problem) problems.push(`${where}: block ${i + 1}: ${problem}`)
+        })
+      }
+    }
+    for (const [key, fact] of Object.entries(content?.facts ?? {})) {
+      if (!sources[fact?.source]) problems.push(`${path}: fact "${key}" has no listed source`)
+      for (const item of fact?.items ?? []) {
+        if (!/^Q\d+$/.test(item?.wikidata ?? '') || !isText(item?.name)) {
+          problems.push(`${path}: fact "${key}" has an item without id or name`)
+        }
+        for (const structureId of item?.ids ?? []) {
+          if (!byId.has(structureId)) {
+            problems.push(`${path}: fact "${key}" names unknown structure "${structureId}"`)
+          }
+        }
+      }
+    }
+  }
+  for (const structure of index.structures ?? []) {
+    if (structure.hasContent && !listed.has(structure.id)) {
+      problems.push(`"${structure.id}": hasContent is true but no content file lists it`)
+    } else if (!structure.hasContent && listed.has(structure.id)) {
+      problems.push(`"${structure.id}": a content file lists it but hasContent is false`)
+    }
+  }
+  return problems
+}
+
 function mb(bytes) {
   return `${(bytes / 1_000_000).toFixed(2)} MB`
 }
@@ -161,13 +263,25 @@ function main() {
       nodes.set(path, new Set(meshNodeNames(readGlbJson(readFileSync(join(root, path))))))
     }
   }
-  const problems = validate(index, files, nodes)
+  const contents = new Map()
+  for (const path of files.keys()) {
+    if (!path.startsWith('content/') || !path.endsWith('.json')) continue
+    try {
+      contents.set(path, JSON.parse(readFileSync(join(root, path), 'utf8')))
+    } catch (error) {
+      contents.set(path, null)
+      console.error(`Cannot read ${path}: ${error.message}`)
+    }
+  }
+  const problems = [...validate(index, files, nodes), ...validateContent(index, contents)]
   if (problems.length) {
     console.error(`Validation failed with ${problems.length} problem(s):`)
     for (const p of problems) console.error(`  - ${p}`)
     process.exit(1)
   }
-  console.log(`Validation passed: ${index.structures.length} structures, ${files.size} files.`)
+  console.log(
+    `Validation passed: ${index.structures.length} structures, ${contents.size} content files, ${files.size} files.`,
+  )
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main()

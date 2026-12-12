@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUDGETS, validate } from '../pipeline/models/validate.js'
+import { BUDGETS, validate, validateContent } from '../pipeline/models/validate.js'
 
 const files = new Map([
   ['models/skeleton.glb', 3_000_000],
@@ -83,5 +83,83 @@ describe('validate', () => {
     const problems = validate(index, big)
     expect(problems.some((p) => p.startsWith('models/big.glb'))).toBe(true)
     expect(problems.some((p) => p.startsWith('first view'))).toBe(true)
+  })
+})
+
+describe('validateContent', () => {
+  const index = {
+    structures: [
+      { id: 'femur-left', wikidata: 'Q1', hasContent: true },
+      { id: 'femur-right', wikidata: 'Q1', hasContent: true },
+      { id: 'tibia-left', wikidata: 'Q2', hasContent: false },
+    ],
+  }
+  const source = {
+    name: 'English Wikipedia',
+    url: 'https://en.wikipedia.org/w/index.php?title=A&oldid=1',
+    licence: 'CC BY-SA 4.0',
+    revision: 1,
+    importedAt: '2026-12-11',
+  }
+  const content = () => ({
+    version: 1,
+    id: 'Q1',
+    structures: ['femur-left', 'femur-right'],
+    sources: { enwiki: source },
+    sections: {
+      overview: {
+        mbbs: { source: 'enwiki', heading: null, blocks: [{ type: 'p', text: 'Text.' }] },
+      },
+    },
+    facts: {},
+  })
+
+  it('passes a complete content file', () => {
+    expect(validateContent(index, new Map([['content/Q1.json', content()]]))).toEqual([])
+  })
+
+  it('needs a source with licence and revision for every section', () => {
+    const bad = content()
+    bad.sources.enwiki = { ...source, licence: '' }
+    bad.sections.overview.basic = { source: 'simplewiki', blocks: [{ type: 'h', text: 'Only' }] }
+    const problems = validateContent(index, new Map([['content/Q1.json', bad]]))
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/source "enwiki" has no licence/),
+        expect.stringMatching(/overview\.basic: source "simplewiki" is not listed/),
+        expect.stringMatching(/overview\.basic: has no text/),
+      ]),
+    )
+  })
+
+  it('keeps hasContent and the listed structures in step', () => {
+    const problems = validateContent(index, new Map())
+    expect(problems).toContain('"femur-left": hasContent is true but no content file lists it')
+    const wrongId = { ...content(), structures: ['tibia-left'] }
+    expect(validateContent(index, new Map([['content/Q1.json', wrongId]]))).toEqual(
+      expect.arrayContaining([expect.stringMatching(/"tibia-left" has Wikidata id Q2/)]),
+    )
+  })
+
+  it('refuses other file names and unknown facts', () => {
+    const facts = content()
+    facts.facts.arterialSupply = {
+      source: 'wikidata',
+      items: [{ wikidata: 'Q5', name: 'Artery', ids: ['missing'] }],
+    }
+    const problems = validateContent(
+      index,
+      new Map([
+        ['content/femur.json', content()],
+        ['content/Q1.json', facts],
+      ]),
+    )
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/content\/femur\.json: content files are named/),
+        expect.stringMatching(/fact "arterialSupply" has no listed source/),
+        expect.stringMatching(/unknown structure "missing"/),
+      ]),
+    )
   })
 })

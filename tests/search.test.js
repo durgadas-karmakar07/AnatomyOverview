@@ -34,7 +34,11 @@ const index = buildIndex({
     }),
     part('femur-right', 'Femur', 'bones-of-lower-limb', { latin: 'Os femoris', side: 'right' }),
     part('femur-insertion-left', 'Adductor longus (insertion)', 'femur-left'),
-    part('clavicle-left', 'Clavicle', 'skeletal-system', { latin: 'Clavicula', side: 'left' }),
+    part('clavicle-left', 'Clavicle', 'skeletal-system', {
+      latin: 'Clavicula',
+      side: 'left',
+      synonyms: ['collarbone', 'collar bone'],
+    }),
   ],
 })
 
@@ -82,6 +86,7 @@ describe('search', () => {
     expect(ids('femur')).toEqual(expect.arrayContaining(['femur-left', 'femur-right']))
     expect(ids('femer')).toEqual(expect.arrayContaining(['femur-left']))
     expect(ids('clavicula')).toContain('clavicle-left')
+    expect(ids('collarbone')[0]).toBe('clavicle-left')
     expect(ids('heart')[0]).toBe('layer:heart')
   })
 

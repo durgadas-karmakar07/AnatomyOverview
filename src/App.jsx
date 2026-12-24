@@ -179,7 +179,10 @@ export default function App() {
           />
         </section>
 
-        <aside aria-label="Details" className="hidden border-l border-line bg-panel p-5 lg:block">
+        <aside
+          aria-label="Details"
+          className="relative hidden min-h-0 overflow-y-auto border-l border-line bg-panel p-5 lg:block"
+        >
           <SelectionDetails />
         </aside>
       </main>

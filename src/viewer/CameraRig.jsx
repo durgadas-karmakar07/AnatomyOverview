@@ -9,6 +9,7 @@ import { useViewer } from './store.js'
 const { ACTION } = CameraControlsImpl
 const LEVEL = Math.PI / 2
 const FIT_MARGIN = 1.1
+const LOWER_CONTROLS_PX = 26
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -57,17 +58,21 @@ function cameraView(controls, camera) {
 /**
  * Front view of the whole body. The controls floating over the canvas take some of its
  * height (more on phones, where the toolbar and peel slider sit at the bottom), so the body is fitted
- * into what is left.
+ * into what is left, a little above the middle since the toolbar is at the bottom.
  */
 function frontView(controls, box, smooth, canvas) {
   const center = box.getCenter(new Vector3())
   const size = box.getSize(new Vector3())
   // The phone layout depends on the window width; from 768 px the icon rail takes 64 px of it.
-  const covered = window.matchMedia('(min-width: 768px)').matches ? 110 : 210
+  const covered = window.matchMedia('(min-width: 768px)').matches ? 150 : 250
   const margin = canvas.clientHeight / Math.max(canvas.clientHeight - covered, 1)
   const distance = controls.getDistanceToFitBox(size.x, size.y, size.z) * margin
+  // World height of one pixel at the body's distance; the view is moved down by half of what
+  // the bottom controls take beyond the top ones.
+  const perPixel = size.y / Math.max(canvas.clientHeight - covered, 1)
+  const y = center.y - LOWER_CONTROLS_PX * perPixel
   controls.setFocalOffset(0, 0, 0, smooth)
-  controls.setLookAt(center.x, center.y, center.z + distance, center.x, center.y, center.z, smooth)
+  controls.setLookAt(center.x, y, center.z + distance, center.x, y, center.z, smooth)
 }
 
 function applyOrbitStyle(controls) {

@@ -25,6 +25,7 @@ import { useState } from 'react'
 import { LAYERS, LAYER_GROUPS } from '../viewer/layers.js'
 import { QUALITY_OPTIONS } from '../viewer/quality.js'
 import { useViewer } from '../viewer/store.js'
+import DiseasesList from './DiseasesList.jsx'
 import { layerTile } from './labels.js'
 import PartsTree from './PartsTree.jsx'
 import { iconButton, segment } from './ui.js'
@@ -94,7 +95,7 @@ function LayerRow({ layer }) {
 
   return (
     <li className="py-2">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
           className={`grid size-7 shrink-0 place-items-center rounded-badge ${layerTile(layer.id)}`}
@@ -102,7 +103,7 @@ function LayerRow({ layer }) {
           <Icon size={16} stroke={1.5} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-ui text-text">{layer.label}</p>
+          <p className="text-ui text-text xl:text-body xl:leading-5">{layer.label}</p>
           <p className="text-micro text-text-muted">
             <LayerStatus layer={layer} />
           </p>
@@ -112,7 +113,7 @@ function LayerRow({ layer }) {
           aria-pressed={soloed}
           aria-label={`Show only ${layer.label}`}
           title="Show only this layer"
-          className="h-11 rounded-full border border-line-2 px-2.5 text-micro text-text-muted transition-colors duration-(--duration-fast) hover:text-text aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-7"
+          className="h-11 shrink-0 rounded-full border border-line-2 px-1.5 text-micro text-text-muted transition-colors duration-(--duration-fast) hover:text-text aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-7"
           onClick={() => toggleSolo(layer.id)}
         >
           Solo
@@ -167,7 +168,7 @@ function LayerSection({ group, idPrefix }) {
         <button
           type="button"
           aria-pressed={soloed}
-          className="h-11 rounded-full px-2 text-micro text-accent hover:underline aria-pressed:bg-accent-soft md:h-7"
+          className="h-11 shrink-0 rounded-full px-2 text-micro whitespace-nowrap text-accent hover:underline aria-pressed:bg-accent-soft md:h-7"
           onClick={() =>
             toggleSolo(
               key,
@@ -251,6 +252,7 @@ function Settings({ idPrefix }) {
 const TABS = [
   { id: 'layers', label: 'Layers' },
   { id: 'parts', label: 'Parts' },
+  { id: 'diseases', label: 'Diseases' },
 ]
 
 /** `tab` and `onTabChange` are optional: without them the panel keeps its own tab. */
@@ -270,7 +272,8 @@ export default function LayersPanel({
   const onTabKey = (event) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
     event.preventDefault()
-    const next = tab === 'layers' ? 'parts' : 'layers'
+    const step = event.key === 'ArrowRight' ? 1 : TABS.length - 1
+    const next = TABS[(TABS.findIndex((item) => item.id === tab) + step) % TABS.length].id
     setTab(next)
     document.getElementById(`${idPrefix}-tab-${next}`)?.focus()
   }
@@ -288,7 +291,7 @@ export default function LayersPanel({
               aria-selected={tab === item.id}
               aria-controls={`${idPrefix}-panel-${item.id}`}
               tabIndex={tab === item.id ? 0 : -1}
-              className="h-11 rounded-control px-2.5 text-section text-text-muted uppercase hover:text-text aria-selected:bg-panel-2 aria-selected:text-text md:h-8"
+              className="h-11 rounded-control px-2 text-section text-text-muted uppercase hover:text-text aria-selected:bg-panel-2 aria-selected:text-text md:h-8"
               onClick={() => setTab(item.id)}
             >
               {item.label}
@@ -320,11 +323,20 @@ export default function LayersPanel({
           id={`${idPrefix}-panel-layers`}
           role="tabpanel"
           aria-labelledby={`${idPrefix}-tab-layers`}
-          className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-2"
+          className="relative -mr-2 min-h-0 flex-1 overflow-y-auto pr-2 pb-2"
         >
           {LAYER_GROUPS.map((group) => (
             <LayerSection key={group.id} group={group} idPrefix={idPrefix} />
           ))}
+        </div>
+      ) : tab === 'diseases' ? (
+        <div
+          id={`${idPrefix}-panel-diseases`}
+          role="tabpanel"
+          aria-labelledby={`${idPrefix}-tab-diseases`}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <DiseasesList onChosen={onClose} />
         </div>
       ) : (
         <div

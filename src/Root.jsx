@@ -4,10 +4,13 @@ import { Suspense, lazy } from 'react'
 // way round.
 const Explore = lazy(() => import('./App.jsx'))
 const Home = lazy(() => import('./pages/Home.jsx'))
+const NotFound = lazy(() => import('./pages/NotFound.jsx'))
 
-/** `page` is "home" or "explore" (see lib/pages.js). */
+const PAGES = { home: Home, explore: Explore, notFound: NotFound }
+
+/** `page` is "home", "explore" or "notFound" (see lib/pages.js). */
 export default function Root({ page }) {
-  const Page = page === 'explore' ? Explore : Home
+  const Page = PAGES[page] ?? Home
   return (
     <Suspense fallback={null}>
       <Page />

@@ -33,6 +33,14 @@ export const MATERIAL_COLOURS = {
   cerebellum: '#e4a0b2',
   'deep-brain': '#d99aae',
   ventricle: '#b5e0ec',
+  // Parts of the eye, hair and nails.
+  sclera: '#f4f1ec',
+  iris: '#6b4a2f',
+  retina: '#160605',
+  cornea: '#eaf4fa',
+  'eye-clear': '#dcecf5',
+  hair: '#3a2a20',
+  nail: '#f0c9b8',
 }
 
 const SHEET = '~sheet'
@@ -43,9 +51,13 @@ const SHEET = '~sheet'
 const SHEET_GROUPS = new Set(['fasciae', 'peritoneal-structures', 'thoracic-cavity', 'meninges'])
 const SHEET_ALPHA = 0.3
 
-/** Opacity of a part before any layer fading: low for covering sheets, 1 for the rest. */
+// The clear parts of the eye let the iris and the dark pupil show through.
+const CLEAR_ALPHA = { cornea: 0.07, 'eye-clear': 0.012 }
+
+/** Opacity of a part before any layer fading: low for sheets and clear parts, 1 for the rest. */
 export function partAlpha(colourKey) {
-  return colourKey?.endsWith(SHEET) ? SHEET_ALPHA : 1
+  if (colourKey?.endsWith(SHEET)) return SHEET_ALPHA
+  return CLEAR_ALPHA[colourKey] ?? 1
 }
 
 /** The colour of a colour key, without its sheet marker. */
@@ -88,6 +100,21 @@ const GROUP_COLOURS = {
   'urinary-system': 'urinary',
 }
 
+// Parts of the eye, hair and nails by id. The segments and chambers of the eyeball are spaces
+// filled with clear fluid, so they are drawn clear like the lens and the vitreous body.
+const PART_COLOURS = [
+  [/^sclera-/, 'sclera'],
+  [/^iris-/, 'iris'],
+  [/^retina-/, 'retina'],
+  [/^cornea-/, 'cornea'],
+  [
+    /^(lens|vitreous-body|zonular-fibres|anterior-chamber-of-eyeball|(anterior|posterior)-segment-of-eyeball)-/,
+    'eye-clear',
+  ],
+  [/^(hairs-of-|eyelashes-|pubic-hairs)/, 'hair'],
+  [/^nail-plate-/, 'nail'],
+]
+
 // The fluid spaces of the brain and spinal cord (ventricles, aqueduct, central canal).
 const FLUID_SPACE = /(^|-)ventricle(-|$)|aqueduct-of-midbrain|central-canal/
 
@@ -119,7 +146,7 @@ export function colourKeyFor(structure, byId) {
   const chain = structure.id ? [structure.id, ...ancestors] : ancestors
   const sheet = chain.some((id) => SHEET_GROUPS.has(id)) ? SHEET : ''
 
-  let colour = null
+  let colour = PART_COLOURS.find(([pattern]) => pattern.test(structure.id ?? ''))?.[1] ?? null
   if (ancestors.includes('central-nervous-system') && FLUID_SPACE.test(structure.id ?? '')) {
     colour = 'ventricle'
   }

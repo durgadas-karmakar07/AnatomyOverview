@@ -172,9 +172,10 @@ export function readExtract(html) {
 /**
  * Groups the tokens into sections: { [key]: { heading, blocks } }. Blocks are
  * { type: 'p', text }, { type: 'list', items } and { type: 'h', text } (a subheading).
- * Also returns the top-level headings that were left out, for the review list.
+ * Also returns the top-level headings that were left out, for the review list. Other kinds
+ * of page can pass their own section `keys` and heading rule `sectionOf`.
  */
-export function toSections(tokens) {
+export function toSections(tokens, { keys = SECTION_KEYS, sectionOf = sectionForHeading } = {}) {
   const sections = {}
   const skipped = []
   // stack[level] = { key } for a heading that starts a section, { inherit: true } for a
@@ -192,7 +193,7 @@ export function toSections(tokens) {
     if (token.type === 'heading') {
       stack.length = token.level
       const parentSkipped = stack.some((entry) => entry?.skip)
-      const key = sectionForHeading(token.text)
+      const key = sectionOf(token.text)
       if (parentSkipped) {
         stack[token.level] = { skip: true }
       } else if (key) {
@@ -232,7 +233,7 @@ export function toSections(tokens) {
     else delete sections[key]
   }
   const ordered = {}
-  for (const key of SECTION_KEYS) if (sections[key]) ordered[key] = sections[key]
+  for (const key of keys) if (sections[key]) ordered[key] = sections[key]
   return { sections: ordered, skipped }
 }
 

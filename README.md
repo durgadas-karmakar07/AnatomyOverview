@@ -61,6 +61,12 @@ A free 3D atlas of the human body that runs in the browser. Turn the body around
 
 The address bar always holds the current view: camera, camera style, layers and their opacity, selection, hidden parts, isolate or ghost, body side and peel. Only what differs from the opening view is written, so links stay short. **Copy link** copies it, and opening the link shows exactly the same view. The link format is versioned, so links made today keep working as the app grows.
 
+### Reading
+
+- Selecting a part shows its text in Basic or MBBS depth, in sections. A part without a text of its own shows that of the structure it belongs to, and says so.
+- The Diseases tab lists infections, cancers, other diseases and microbes. Opening one turns the body to glass and marks the body parts its sources name.
+- Every section names its article, revision, authors and licence, with a link to report an error.
+
 ### Search
 
 - Finds every part, group and layer by its English name, its Latin name from Terminologia Anatomica (TA2) or a common synonym from Wikidata: "os femoris" finds the femur, "collarbone" finds the clavicle.
@@ -309,16 +315,20 @@ The text and facts for the detail panel are imported by scripts, never written b
 node pipeline/content/wikidata.js --data ../AnatomyOverview-data --cache ../raw/content-cache --review ../raw/reports/wikidata-review.json --contact https://github.com/durgadas-karmakar07/AnatomyOverview
 
 # 2. import the English and Simple English Wikipedia articles and the Wikidata facts of the
-#    300 most-viewed structures into content/, and set hasContent in structures.json
-node pipeline/content/import.js --data ../AnatomyOverview-data --cache ../raw/content-cache --limit 300 --review ../raw/reports/content-review.json --contact https://github.com/durgadas-karmakar07/AnatomyOverview
+#    matched structures into content/, and set hasContent in structures.json
+node pipeline/content/import.js --data ../AnatomyOverview-data --cache ../raw/content-cache --limit 3000 --review ../raw/reports/content-review.json --contact https://github.com/durgadas-karmakar07/AnatomyOverview
 
-# 3. check structures.json and every content file
+# 3. import the disease, cancer and microbe pages into diseases/
+node pipeline/content/diseases.js --data ../AnatomyOverview-data --cache ../raw/content-cache --review ../raw/reports/diseases-review.json --contact https://github.com/durgadas-karmakar07/AnatomyOverview
+
+# 4. check structures.json, every content file and every disease page
 node pipeline/models/validate.js --data ../AnatomyOverview-data
 ```
 
 - **Mapping.** A structure is matched by its TA2 number (Wikidata property P7173). One without a match is matched by its English name against the labels, then the aliases, of anatomy items. Only a single match counts; when a number or name fits several items, the human item ("human eye") or the item with the same name is taken, and anything else goes to the review list. Muscle attachment areas are not matched.
 - **Which article.** An item's own English article; an article it only redirects to a wider subject (Nasopharynx to Pharynx) is not used. Wikidata often has a separate item for the human structure ("human heart") whose own article only redirects to the general one ("Heart"), or has none; then the article named like the general item is used, and the content file says so.
-- **Which structures.** The ones whose English Wikipedia article had the most page views in the last 60 days. `--limit` sets how many.
+- **Which structures.** The ones whose English Wikipedia article had the most page views in the last 60 days. `--limit` sets how many; 3000 takes every structure with an article of its own.
+- **Diseases.** `diseases.js` holds only the list of articles and their groups. The text comes from the same two Wikipedias. The body parts marked in 3D come from Wikidata (anatomical location, afflicts) or, where it names none in the model, are the organs named in the introduction of the article; the page says which.
 - **Text.** The English article fills the MBBS level and its Simple English counterpart (from the English article's language links), where there is one, the Basic level. Each article is split into the panel's sections by its headings (overview, structure, blood supply, nerve supply, lymphatic drainage, development, variation, function, clinical significance); sections such as history or other animals are left out. The words are kept as published: only spacing, HTML entities and empty brackets left by removed pronunciations are tidied. Every section stores its article title, revision link, history (authors) link, licence and import date.
 - **Facts.** Location, muscle origin, insertion and action, arterial supply, venous and lymphatic drainage, nerve supply, branch of and connects with, from Wikidata (CC0), with the structure ids they match so the panel can select them.
 - **Review lists.** `wikidata-review.json` lists names without a match, names that fit several items, matches made by an alias and kinds that differ from Wikidata. `content-review.json` lists, for each imported structure, the sections found in each level and the main sections missing.

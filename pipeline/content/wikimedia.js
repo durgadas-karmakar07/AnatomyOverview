@@ -56,17 +56,26 @@ export function createClient({ cache, contact, refresh = false, delayMs } = {}) 
     for (let attempt = 0; ; attempt += 1) {
       await pace()
       requests += 1
-      const response = await fetch(url, {
-        method: body ? 'POST' : 'GET',
-        body,
-        signal: AbortSignal.timeout(90_000),
-        headers: {
-          'User-Agent': agent,
-          'Api-User-Agent': agent,
-          Accept: 'application/json, application/sparql-results+json',
-          ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
-        },
-      })
+      let response
+      try {
+        response = await fetch(url, {
+          method: body ? 'POST' : 'GET',
+          body,
+          signal: AbortSignal.timeout(90_000),
+          headers: {
+            'User-Agent': agent,
+            'Api-User-Agent': agent,
+            Accept: 'application/json, application/sparql-results+json',
+            ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+          },
+        })
+      } catch (error) {
+        // A dropped connection or a timeout is tried again; other runs reuse the cache.
+        if (attempt >= 6) throw error
+        console.warn(`  ${error.message}: trying again`)
+        await sleep(2000 * 2 ** attempt)
+        continue
+      }
       if ((response.status === 429 || response.status >= 500) && attempt < 6) {
         const retryAfter = Number(response.headers.get('retry-after'))
         const wait =

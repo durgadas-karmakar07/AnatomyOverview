@@ -1,8 +1,9 @@
 // Shared state of the 3D view: layers, peel, body side, selection, hidden parts, isolate and
 // ghost, undo and redo, camera and quality.
 import { create } from 'zustand'
+import { loadStudyMode, saveStudyMode } from './content.js'
 import { expandIds, fetchIndex, fetchWithProgress, modelUrl } from './data.js'
-import { FIRST_LAYER, LAYERS, LAYER_BY_ID, peelFactor, sideAllows } from './layers.js'
+import { FIRST_LAYER, LAYERS, LAYER_BY_ID, peelFactor, sideAllows, withEyes } from './layers.js'
 import {
   browserEnv,
   isPhoneLike,
@@ -138,6 +139,8 @@ export const useViewer = create((set, get) => {
     /** Download state of each model file, by system id: { status, progress }. */
     systems: {},
     solo: null,
+    /** True while the sense organs are on only because the skin or muscles are. */
+    broughtEyes: false,
     models: {},
     parts: new Map(),
     peel: 0,
@@ -160,6 +163,12 @@ export const useViewer = create((set, get) => {
     pendingCamera: null,
     /** Parts to fly to once their models have loaded (search and tree results). */
     pendingFly: null,
+    /** Depth of the text: 'basic' or 'mbbs'. */
+    studyMode: inBrowser ? loadStudyMode() : 'basic',
+    /** The open disease page ({ id, name, structures }), or null. */
+    disease: null,
+    /** Which layers were on before the disease page opened, to bring them back. */
+    beforeDisease: null,
     toast: null,
 
     async start() {
@@ -234,9 +243,22 @@ export const useViewer = create((set, get) => {
 
     setLayerVisible(id, visible) {
       record()
-      patchLayer(id, { visible })
+      const { layers, broughtEyes } = get()
+      const ids = visible ? withEyes([id]) : [id]
+      if (visible && ids.includes('sense') && id !== 'sense' && !layers.sense.visible) {
+        set({ broughtEyes: true })
+      } else if (id === 'sense') {
+        set({ broughtEyes: false })
+      }
+      for (const each of ids) patchLayer(each, { visible })
+      // Eyes that came with the skin or muscles leave with the last of them.
+      const now = get().layers
+      if (!visible && broughtEyes && !now.skin.visible && !now.muscles.visible) {
+        patchLayer('sense', { visible: false })
+        set({ broughtEyes: false })
+      }
       set({ solo: null })
-      if (visible) get().loadLayer(id)
+      if (visible) for (const each of ids) get().loadLayer(each)
       else dropHiddenParts()
     },
 
@@ -258,7 +280,7 @@ export const useViewer = create((set, get) => {
         const previous =
           solo?.previous ??
           Object.fromEntries(Object.values(layers).map((layer) => [layer.id, layer.visible]))
-        const shown = new Set(layerIds)
+        const shown = new Set(withEyes(layerIds))
         set({
           solo: { key, previous },
           peel: 0,
@@ -383,6 +405,52 @@ export const useViewer = create((set, get) => {
       setSelection(structure.mesh ? [target] : [])
       loadVisibleLayers()
       flyWhenLoaded(ids)
+    },
+
+    setStudyMode(studyMode) {
+      saveStudyMode(studyMode)
+      set({ studyMode })
+    },
+
+    /**
+     * Opens a disease page: the body becomes glass and the body parts its sources name are
+     * marked. The skin stays glass when organs are marked too, since it would hide them.
+     */
+    openDisease(disease) {
+      const { index, beforeDisease } = get()
+      if (!index) return
+      record()
+      const saved = beforeDisease ?? snapshot(get())
+      const all = disease.structures.flatMap((id) =>
+        index.byId.get(id)?.mesh ? [id] : index.ownParts(id),
+      )
+      const inside = all.filter((id) => index.layers.get(id) !== 'skin')
+      const ids = [...new Set(inside.length ? inside : all)]
+      const needed = new Set([...ids.map((id) => index.layers.get(id)), 'skin'])
+      set({
+        disease,
+        beforeDisease: saved,
+        layers: Object.fromEntries(
+          LAYERS.map(({ id }) => [id, { id, visible: needed.has(id), opacity: 1 }]),
+        ),
+        solo: null,
+        hidden: [],
+        side: 'both',
+        peel: 0,
+        focus: { mode: 'ghost', ids, marked: true },
+      })
+      setSelection([])
+      loadVisibleLayers()
+      get().sendCamera('reset')
+    },
+
+    closeDisease() {
+      const { beforeDisease } = get()
+      set({ disease: null, beforeDisease: null })
+      if (beforeDisease) {
+        record()
+        restore(beforeDisease)
+      }
     },
 
     /** Shows one layer in full, fades every other visible layer, and flies to it. */
@@ -514,6 +582,8 @@ export const useViewer = create((set, get) => {
         pendingCamera: view.camera,
         past: [],
         future: [],
+        disease: null,
+        beforeDisease: null,
       })
       setSelection(view.selected)
       if (view.camera && get().index) get().sendCamera('restore')

@@ -95,6 +95,17 @@ export const LAYER_BY_ID = new Map(LAYERS.map((layer) => [layer.id, layer]))
 /** The layer shown when the app opens. Other layers load when they are switched on. */
 export const FIRST_LAYER = 'skeleton'
 
+// The eyeballs belong to the sense organs, but skin or muscles without them leave empty eye
+// sockets: switching one of these layers on brings the sense organs along.
+const FACE_LAYERS = new Set(['skin', 'muscles'])
+
+/** The layers to show when these are asked for: the face layers bring the eyes. */
+export function withEyes(layerIds) {
+  return layerIds.some((id) => FACE_LAYERS.has(id))
+    ? [...new Set([...layerIds, 'sense'])]
+    : layerIds
+}
+
 /** Highest peel value: every layer but the innermost is removed. */
 export const PEEL_MAX = LAYERS.length - 1
 

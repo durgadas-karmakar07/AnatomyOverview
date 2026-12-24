@@ -57,9 +57,9 @@ function useOwnMeshParts() {
   const focus = useViewer((state) => state.focus)
   const outlines = useViewer((state) => state.outlines)
   const looks = new Map()
-  for (const id of ghostedFocus(focus) ?? []) looks.set(id, 'focus')
+  for (const id of ghostedFocus(focus) ?? []) looks.set(id, focus.marked ? 'marked' : 'focus')
   // With outlines on, hover is drawn as an outline, so the part keeps its plain colour.
-  if (hoveredId) looks.set(hoveredId, outlines ? 'focus' : 'hover')
+  if (hoveredId) looks.set(hoveredId, outlines ? (looks.get(hoveredId) ?? 'focus') : 'hover')
   for (const id of selectedIds) looks.set(id, 'selected')
   return looks
 }

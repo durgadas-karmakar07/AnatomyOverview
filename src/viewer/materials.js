@@ -1,18 +1,24 @@
 // One set of materials per layer, so each layer can fade on its own.
 // Parts drawn on their own (highlighted, or kept solid while the rest is ghosted) use
-// copies of the layer's materials: "hover" and "selected" with a soft glow, "focus" plain.
-import { MeshStandardMaterial } from 'three'
+// copies of the layer's materials: "hover", "selected" and "marked" (disease pages) with a soft glow, "focus" plain.
+import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
 import { baseColour, partAlpha } from './colours.js'
+import { browserEnv, isPhoneLike } from './quality.js'
+import { addSurfaceDetail, surfaceFor } from './surface.js'
 import { GHOST_OPACITY } from './visibility.js'
 
 const ACCENT = '#5ee6d6'
 
+/** Phones get plainer materials; read once, when the first material is made. */
+let light = null
+
 const GLOW = {
   hover: { color: '#ffffff', intensity: 0.14 },
   selected: { color: ACCENT, intensity: 0.32 },
+  marked: { color: '#ff3b30', intensity: 0.38 },
 }
 
-const OWN_MESH_LOOKS = new Set(['hover', 'selected', 'focus'])
+const OWN_MESH_LOOKS = new Set(['hover', 'selected', 'focus', 'marked'])
 
 /** A highlighted covering sheet is drawn more solid, so it can be seen while it is picked. */
 const HIGHLIGHTED_SHEET_ALPHA = 0.6
@@ -41,11 +47,19 @@ class LayerMaterials {
     const key = `${colour}:${look}`
     let material = this.cache.get(key)
     if (!material) {
-      material = new MeshStandardMaterial({
+      const surface = surfaceFor(colour)
+      light ??= isPhoneLike(browserEnv())
+      const Material = surface.clearcoat && !light ? MeshPhysicalMaterial : MeshStandardMaterial
+      material = new Material({
         color: baseColour(colour),
-        roughness: 0.55,
+        roughness: surface.roughness,
         metalness: 0,
+        ...(Material === MeshPhysicalMaterial && {
+          clearcoat: surface.clearcoat,
+          clearcoatRoughness: 0.28,
+        }),
       })
+      addSurfaceDetail(material, surface, light)
       const ownMesh = OWN_MESH_LOOKS.has(look)
       const alpha = partAlpha(colour)
       material.userData.ownMesh = ownMesh

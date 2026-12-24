@@ -1,8 +1,9 @@
 // Everything that floats over the 3D view: camera style, view controls, peel slider,
 // loading status, hover label, selected part, and the layers and details drawers on
 // smaller screens.
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  IconBook2,
   IconFocusCentered,
   IconHome,
   IconMinus,
@@ -261,7 +262,7 @@ function HoverLabel({ stageRef }) {
 }
 
 /** The selected part on phones; several parts use the tray. */
-function SelectionCard() {
+function SelectionCard({ onRead }) {
   const selectedId = useViewer((state) =>
     state.selectedIds.length === 1 ? state.selectedId : null,
   )
@@ -287,6 +288,15 @@ function SelectionCard() {
         </div>
         <button
           type="button"
+          aria-label={`Read about ${part.name}`}
+          title="Read"
+          className={`${iconButton} text-accent`}
+          onClick={onRead}
+        >
+          <IconBook2 size={20} stroke={1.5} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
           aria-label="Fly to the selected part"
           title="Fly to (F)"
           className={iconButton}
@@ -308,12 +318,81 @@ function SelectionCard() {
   )
 }
 
+/** The open disease page on phones, while no part is selected. */
+function DiseaseCard({ onRead }) {
+  const disease = useViewer((state) => (state.selectedIds.length ? null : state.disease))
+  const closeDisease = useViewer((state) => state.closeDisease)
+  if (!disease) return null
+
+  return (
+    <div className="glass pointer-events-auto absolute inset-x-3 bottom-[136px] flex items-center gap-2 rounded-float p-3 md:hidden">
+      <p className="min-w-0 flex-1 truncate font-serif text-brand font-medium text-text">
+        {disease.name}
+      </p>
+      <button type="button" className={`${textButton} shrink-0`} onClick={onRead}>
+        <IconBook2 size={18} stroke={1.5} aria-hidden="true" />
+        Read
+      </button>
+      <button
+        type="button"
+        aria-label={`Close ${disease.name}`}
+        className={iconButton}
+        onClick={closeDisease}
+      >
+        <IconX size={18} stroke={1.5} aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+/** The full text on phones: a sheet over the lower part of the 3D view. */
+function ReadingSheet({ onClose }) {
+  const closeRef = useRef(null)
+  const empty = useViewer((state) => !state.selectedId && !state.disease)
+
+  useEffect(() => {
+    closeRef.current?.focus()
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
+  // Closing the page or clearing the part inside the sheet closes the sheet with it.
+  useEffect(() => {
+    if (empty) onClose()
+  }, [empty, onClose])
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Details"
+      className="pointer-events-auto absolute inset-x-0 top-[28%] bottom-0 z-20 overflow-y-auto rounded-t-float border-t border-line-2 bg-panel p-5 md:hidden"
+    >
+      <button
+        ref={closeRef}
+        type="button"
+        className={`${textButton} sticky top-0 z-10 float-right bg-panel`}
+        onClick={onClose}
+      >
+        Back to 3D
+      </button>
+      <SelectionDetails />
+    </div>
+  )
+}
+
 /**
  * The details of the selected part from 768 to 1023 px, as a drawer on the right below the
  * view controls and above the toolbar. Several selected parts use the tray instead.
  */
 function DetailsDrawer() {
-  const single = useViewer((state) => state.selectedIds.length === 1)
+  const single = useViewer(
+    (state) => state.selectedIds.length === 1 || (state.disease && !state.selectedIds.length),
+  )
   if (!single) return null
 
   return (
@@ -363,6 +442,9 @@ function LayersDrawer({ tab, onTabChange, onClose }) {
  * phones the Layers button opens it; from 768 px the icon rail does.
  */
 export default function StageControls({ stageRef, panel, onOpenPanel, onClosePanel, onPanelTab }) {
+  const [reading, setReading] = useState(false)
+  const openReading = useCallback(() => setReading(true), [])
+  const closeReading = useCallback(() => setReading(false), [])
   return (
     <div className="pointer-events-none absolute inset-0">
       <StageMessage />
@@ -382,11 +464,13 @@ export default function StageControls({ stageRef, panel, onOpenPanel, onClosePan
       <ViewControls />
       <PeelSlider />
       <LoadingStatus />
-      <SelectionCard />
+      <SelectionCard onRead={openReading} />
+      <DiseaseCard onRead={openReading} />
       <DetailsDrawer />
       <SelectionTray />
       <ToolBar />
       <Toast />
+      {reading && <ReadingSheet onClose={closeReading} />}
       {panel && <LayersDrawer tab={panel} onTabChange={onPanelTab} onClose={onClosePanel} />}
     </div>
   )

@@ -22,8 +22,8 @@ describe('pageFor', () => {
     })
   })
 
-  it('keeps Home for other hashes and unknown paths', () => {
+  it('keeps Home for other hashes, and says so when an address is unknown', () => {
     expect(pageFor({ pathname: '/', hash: '#home-features' }).page).toBe('home')
-    expect(pageFor({ pathname: '/about', hash: '' }).page).toBe('home')
+    expect(pageFor({ pathname: '/about', hash: '' }).page).toBe('notFound')
   })
 })

@@ -1,9 +1,10 @@
 // The 3D canvas. Loaded as its own chunk so the page shell appears before three.js arrives.
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { GizmoHelper, GizmoViewcube } from '@react-three/drei'
 import { EffectComposer, Outline } from '@react-three/postprocessing'
-import { DirectionalLight } from 'three'
+import { DirectionalLight, PMREMGenerator } from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { useMediaQuery } from '../lib/useMediaQuery.js'
 import Body from './Body.jsx'
 import CameraRig from './CameraRig.jsx'
@@ -19,14 +20,40 @@ const ACCENT = '#5ee6d6'
 // view of the body's left side.
 const CUBE_FACES = ['Left', 'Right', 'Top', 'Bottom', 'Front', 'Back']
 
-/** Soft sky light, a warm key light from the upper left and a cool rim light from behind. */
+/**
+ * Soft reflections: a small room drawn by code and blurred into a light map, which wet and
+ * smooth tissue mirrors.
+ */
+function Reflections() {
+  const gl = useThree((state) => state.gl)
+  const map = useMemo(() => {
+    const generator = new PMREMGenerator(gl)
+    const room = new RoomEnvironment()
+    const target = generator.fromScene(room, 0.04)
+    room.dispose()
+    generator.dispose()
+    return target
+  }, [gl])
+  useEffect(() => () => map.dispose(), [map])
+
+  const attach = useCallback((scene, texture) => {
+    scene.environment = texture
+    scene.environmentIntensity = 0.3
+    return () => {
+      scene.environment = null
+    }
+  }, [])
+  return <primitive object={map.texture} attach={attach} />
+}
+
+/** A little sky light, a warm key light from the upper left and a cool rim from behind. */
 function Lights() {
   const camera = useThree((state) => state.camera)
   const scene = useThree((state) => state.scene)
 
   useEffect(() => {
     // Attached to the camera, so the body stays lit the same way from every side.
-    const key = new DirectionalLight('#fff3e3', 2.4)
+    const key = new DirectionalLight('#fff3e3', 1.95)
     key.position.set(-1.4, 1.6, 0.6)
     key.target.position.set(0, 0, -3)
     const rim = new DirectionalLight('#a9c6ff', 1.6)
@@ -40,7 +67,7 @@ function Lights() {
     }
   }, [camera, scene])
 
-  return <hemisphereLight args={['#dfe7f0', '#1b222b', 1.1]} />
+  return <hemisphereLight args={['#dfe7f0', '#1b222b', 0.45]} />
 }
 
 /**
@@ -218,6 +245,7 @@ export default function Viewer() {
       onPointerMissed={() => useViewer.getState().select(null)}
       onPointerLeave={() => useViewer.getState().hover(null)}
     >
+      <Reflections />
       <Lights />
       <Body />
       <CameraRig />

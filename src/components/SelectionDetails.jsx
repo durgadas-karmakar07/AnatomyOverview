@@ -1,7 +1,31 @@
 import { IconFocusCentered, IconX } from '@tabler/icons-react'
+import { textOwner, useDataFile } from '../viewer/content.js'
 import { useViewer } from '../viewer/store.js'
+import DiseaseDetails from './DiseaseDetails.jsx'
 import { SIDE_LABELS, layerDot, layerLabel } from './labels.js'
+import SourcedText from './SourcedText.jsx'
 import { textButton } from './ui.js'
+
+/** The text of a part, or of the structure it belongs to, which is then named first. */
+function PartText({ part }) {
+  const index = useViewer((state) => state.index)
+  const owner = textOwner(index, part.id)
+  const file = useDataFile(owner ? `content/${owner.wikidata}.json` : null)
+  if (!owner) {
+    return <p className="mt-5 text-small text-text-muted">No sourced text for this part yet.</p>
+  }
+  return (
+    <div className="mt-5">
+      {owner.id !== part.id && (
+        <p className="text-small text-text-muted">
+          No text of its own yet. This is about{' '}
+          <strong className="font-medium text-text">{owner.name}</strong>, which it belongs to.
+        </p>
+      )}
+      <SourcedText file={file} />
+    </div>
+  )
+}
 
 export default function SelectionDetails() {
   const selectedId = useViewer((state) => state.selectedId)
@@ -10,6 +34,7 @@ export default function SelectionDetails() {
   const others = useViewer((state) => state.selectedIds.length - 1)
   const select = useViewer((state) => state.select)
   const flyTo = useViewer((state) => state.flyTo)
+  const disease = useViewer((state) => state.disease)
 
   return (
     <>
@@ -50,9 +75,21 @@ export default function SelectionDetails() {
               </kbd>
             </button>
           </div>
+          {disease && (
+            <button
+              type="button"
+              className="mt-3 text-small text-accent hover:underline"
+              onClick={() => select(null)}
+            >
+              Back to {disease.name}
+            </button>
+          )}
+          <PartText part={part} />
         </div>
+      ) : disease ? (
+        <DiseaseDetails />
       ) : (
-        <p className="mt-3 text-small text-text-muted">Select a part to see its details.</p>
+        <p className="mt-3 text-small text-text-muted">Click any part of the body to study it.</p>
       )}
     </>
   )

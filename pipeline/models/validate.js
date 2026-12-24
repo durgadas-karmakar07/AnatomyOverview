@@ -6,6 +6,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { DISEASE_SECTIONS } from '../content/diseases.js'
 import { SECTION_KEYS } from '../content/extract.js'
 import { meshNodeNames, readGlbJson } from './compress.js'
 
@@ -223,6 +224,54 @@ export function validateContent(index, contents) {
   return problems
 }
 
+/**
+ * Checks the disease pages (diseases/): the list and the pages match, every structure exists,
+ * and every section has text and a listed source with licence, revision and import date.
+ * @param {object} index parsed structures.json
+ * @param {Map<string, object>} pages file path -> parsed JSON, diseases/index.json included
+ * @returns {string[]} problems found
+ */
+export function validateDiseases(index, pages) {
+  if (!pages.size) return []
+  const problems = []
+  const ids = new Set((index.structures ?? []).map((s) => s.id))
+  const list = pages.get('diseases/index.json')
+  const groups = new Set((list?.groups ?? []).map((group) => group.id))
+  const listed = new Set()
+  for (const entry of list?.pages ?? []) {
+    const path = `diseases/${entry.id}.json`
+    listed.add(path)
+    if (!pages.get(path)) problems.push(`diseases/index.json: ${path} does not exist`)
+    if (!groups.has(entry.group)) problems.push(`${path}: unknown group "${entry.group}"`)
+  }
+  for (const [path, page] of pages) {
+    if (path === 'diseases/index.json') continue
+    if (!listed.has(path)) problems.push(`${path}: not in diseases/index.json`)
+    for (const id of page?.structures ?? []) {
+      if (!ids.has(id)) problems.push(`${path}: structure "${id}" does not exist`)
+    }
+    const sources = page?.sources ?? {}
+    for (const [key, source] of Object.entries(sources)) {
+      for (const field of SOURCE_FIELDS) {
+        if (!source?.[field]) problems.push(`${path}: source "${key}" has no ${field}`)
+      }
+    }
+    const sections = Object.entries(page?.sections ?? {})
+    if (!sections.length) problems.push(`${path}: has no sections`)
+    for (const [key, modes] of sections) {
+      if (!DISEASE_SECTIONS.includes(key)) problems.push(`${path}: unknown section "${key}"`)
+      for (const [mode, section] of Object.entries(modes)) {
+        const where = `${path}: ${key}.${mode}`
+        if (!sources[section.source]) problems.push(`${where}: source is not listed`)
+        if (!section.blocks?.some((block) => block.type !== 'h')) {
+          problems.push(`${where}: has no text`)
+        }
+      }
+    }
+  }
+  return problems
+}
+
 function mb(bytes) {
   return `${(bytes / 1_000_000).toFixed(2)} MB`
 }
@@ -264,23 +313,33 @@ function main() {
     }
   }
   const contents = new Map()
+  const diseases = new Map()
   for (const path of files.keys()) {
-    if (!path.startsWith('content/') || !path.endsWith('.json')) continue
+    const target = path.startsWith('content/')
+      ? contents
+      : path.startsWith('diseases/')
+        ? diseases
+        : null
+    if (!target || !path.endsWith('.json')) continue
     try {
-      contents.set(path, JSON.parse(readFileSync(join(root, path), 'utf8')))
+      target.set(path, JSON.parse(readFileSync(join(root, path), 'utf8')))
     } catch (error) {
-      contents.set(path, null)
+      target.set(path, null)
       console.error(`Cannot read ${path}: ${error.message}`)
     }
   }
-  const problems = [...validate(index, files, nodes), ...validateContent(index, contents)]
+  const problems = [
+    ...validate(index, files, nodes),
+    ...validateContent(index, contents),
+    ...validateDiseases(index, diseases),
+  ]
   if (problems.length) {
     console.error(`Validation failed with ${problems.length} problem(s):`)
     for (const p of problems) console.error(`  - ${p}`)
     process.exit(1)
   }
   console.log(
-    `Validation passed: ${index.structures.length} structures, ${contents.size} content files, ${files.size} files.`,
+    `Validation passed: ${index.structures.length} structures, ${contents.size} content files, ${Math.max(diseases.size - 1, 0)} disease pages, ${files.size} files.`,
   )
 }
 

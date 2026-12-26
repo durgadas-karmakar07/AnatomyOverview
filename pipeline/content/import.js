@@ -12,11 +12,18 @@
 // "Most looked up" means the most page views of the English article over the last 60 days
 // (the longest period the Wikipedia API gives for many articles in one request).
 //
+// Afterwards kinds.js gives parts without an article the one about what they are.
+//
 // Usage: node pipeline/content/import.js --data <AnatomyOverview-data> --cache <folder>
-//          [--limit 300] [--review <file>] [--prune] [--refresh] [--contact <address>]
+//          [--body woman] [--limit 300] [--review <file>] [--prune] [--refresh]
+//          [--contact <address>]
 // --prune removes content files that this run did not write (for example after a smaller
 // --limit); without it they are only listed.
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+//
+// The texts serve both bodies. Without --body the structures of the man are chosen; with
+// "--body woman" those only the woman has (woman/structures.json). Neither run takes files or
+// structure ids away from the other body.
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { formatIndex } from '../models/structures.js'
@@ -105,9 +112,19 @@ export function wikidataSource(id, revision, importedAt) {
 
 /**
  * Builds one content file. `articles`: { enwiki?: { page, sections }, simplewiki?: … };
- * `facts`: key -> [{ wikidata, label }]; `idsOf`: item id -> structures with that item.
+ * `facts`: key -> [{ wikidata, label }]; `idsOf`: item id -> structures with that item;
+ * `name`: only for an article that no structure has as its own (see kinds.js).
  */
-export function buildContent({ id, structures, articles, facts, revision, idsOf, importedAt }) {
+export function buildContent({
+  id,
+  structures,
+  articles,
+  facts,
+  revision,
+  idsOf,
+  importedAt,
+  name = structures[0]?.name,
+}) {
   const sources = {}
   const sections = {}
   for (const [wiki, article] of Object.entries(articles)) {
@@ -152,7 +169,7 @@ export function buildContent({ id, structures, articles, facts, revision, idsOf,
   return {
     version: CONTENT_VERSION,
     id,
-    name: structures[0].name,
+    name,
     structures: structures.map((s) => s.id),
     sources,
     sections: orderedSections,
@@ -199,7 +216,7 @@ export function chooseArticle(id, label, titles, resolved) {
  * Follows redirects for many titles of one wiki, 50 per request, and returns
  * title asked -> { title, item (Wikidata id), daily (page views of the last 60 days) }.
  */
-async function resolveTitles(client, host, titles) {
+export async function resolveTitles(client, host, titles) {
   const out = new Map()
   for (const batch of chunks([...new Set(titles)], 50)) {
     const renamed = new Map()
@@ -244,7 +261,7 @@ async function resolveTitles(client, host, titles) {
 }
 
 /** Reads an article; a page about another Wikidata item than `item` is refused. */
-async function fetchArticle(client, wiki, title, item) {
+export async function fetchArticle(client, wiki, title, item) {
   const answer = await client.api(WIKIS[wiki].host, {
     action: 'query',
     prop: 'extracts|revisions|pageprops|langlinks',
@@ -262,27 +279,70 @@ async function fetchArticle(client, wiki, title, item) {
   return { page, ...extractSections(page.extract) }
 }
 
+/** The structures only the woman has; none while her index is not built. */
+export function onlyHers(his, hers) {
+  const known = new Set(his.structures.map((s) => s.id))
+  return (hers?.structures ?? []).filter((s) => !known.has(s.id))
+}
+
+/** Structures by Wikidata id. */
+export function byItem(structures) {
+  const items = new Map()
+  for (const structure of structures) {
+    if (!structure.wikidata) continue
+    if (!items.has(structure.wikidata)) items.set(structure.wikidata, [])
+    items.get(structure.wikidata).push(structure)
+  }
+  return items
+}
+
+/** Adds the woman's structures to a text that the man's structures already have. */
+export function shareContent(content, structures) {
+  const ids = new Set([...content.structures, ...structures.map((s) => s.id)])
+  return { ...content, structures: [...ids] }
+}
+
+function readIndexFile(path) {
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null
+}
+
 async function main() {
   const data = option('data')
   const cache = option('cache')
   const limit = Number(option('limit') ?? 300)
   if (!data || !cache || !Number.isInteger(limit) || limit < 1) {
     console.error(
-      'Usage: node pipeline/content/import.js --data <folder> --cache <folder> [--limit 300] [--review <file>] [--prune] [--refresh] [--contact <address>]',
+      'Usage: node pipeline/content/import.js --data <folder> --cache <folder> [--body woman] [--limit 300] [--review <file>] [--prune] [--refresh] [--contact <address>]',
     )
     process.exit(2)
   }
   const client = createClient({ cache, contact: option('contact'), refresh: flag('refresh') })
   const today = new Date()
   const importedAt = today.toISOString().slice(0, 10)
-  const indexPath = join(data, 'structures.json')
-  const index = JSON.parse(readFileSync(indexPath, 'utf8'))
+  const woman = option('body') === 'woman'
+  const his = JSON.parse(readFileSync(join(data, 'structures.json'), 'utf8'))
+  const hers = readIndexFile(join(data, 'woman/structures.json'))
+  if (woman && !hers) throw new Error('woman/structures.json does not exist')
+  const indexPath = join(data, woman ? 'woman/structures.json' : 'structures.json')
+  const index = woman ? hers : his
+  const extra = byItem(onlyHers(his, hers))
+  const folder = join(data, 'content')
+  mkdirSync(folder, { recursive: true })
 
-  const idsOf = new Map()
-  for (const structure of index.structures) {
-    if (!structure.wikidata) continue
-    if (!idsOf.has(structure.wikidata)) idsOf.set(structure.wikidata, [])
-    idsOf.get(structure.wikidata).push(structure)
+  const idsOf = byItem(woman ? onlyHers(his, hers) : his.structures)
+  const written = new Set()
+  if (woman) {
+    // Texts that came with the man's structures only get her structures added.
+    const hisItems = byItem(his.structures)
+    for (const [id, structures] of [...idsOf]) {
+      const file = join(folder, `${id}.json`)
+      if (!hisItems.has(id) || !existsSync(file)) continue
+      const content = shareContent(JSON.parse(readFileSync(file, 'utf8')), structures)
+      writeFileSync(file, `${JSON.stringify(content, null, 2)}\n`)
+      written.add(id)
+      idsOf.delete(id)
+    }
+    console.log(`Added to texts that exist: ${written.size}`)
   }
   if (!idsOf.size) {
     console.error('No structure has a Wikidata id. Run pipeline/content/wikidata.js first.')
@@ -345,8 +405,6 @@ async function main() {
   const ranked = rankByViews(views)
 
   console.log(`Importing the ${limit} most-viewed structures…`)
-  const folder = join(data, 'content')
-  mkdirSync(folder, { recursive: true })
   const skippedHeadings = new Map()
   const read = []
   for (const id of ranked) {
@@ -392,7 +450,8 @@ async function main() {
   }
 
   const review = []
-  const written = new Set()
+  // Facts name structures by id: those of the body the texts are made for.
+  const factIds = woman ? byItem([...his.structures, ...onlyHers(his, hers)]) : idsOf
   read.forEach(({ id, entry, articles }, i) => {
     const item = details.get(id)
     for (const article of Object.values(articles)) {
@@ -402,11 +461,11 @@ async function main() {
     }
     const content = buildContent({
       id,
-      structures: idsOf.get(id),
+      structures: woman ? idsOf.get(id) : [...idsOf.get(id), ...(extra.get(id) ?? [])],
       articles,
       facts: facts.get(id) ?? {},
       revision: item.revision,
-      idsOf,
+      idsOf: factIds,
       importedAt,
     })
     writeFileSync(join(folder, `${id}.json`), `${JSON.stringify(content, null, 2)}\n`)
@@ -424,8 +483,13 @@ async function main() {
   })
 
   const isContentFile = (name) => /^Q\d+\.json$/.test(name)
+  // Files that the other body uses are not stale: this run does not look at them. Nor are
+  // articles about a kind of structure (see kinds.js).
+  const others = woman ? byItem(his.structures) : extra
+  const kinds = new Set([his, hers].flatMap((body) => body?.structures.map((s) => s.about) ?? []))
+  const ours = (name) => !others.has(name.slice(0, -5)) && !kinds.has(name.slice(0, -5))
   const stale = readdirSync(folder)
-    .filter((name) => isContentFile(name) && !written.has(name.slice(0, -5)))
+    .filter((name) => isContentFile(name) && !written.has(name.slice(0, -5)) && ours(name))
     .sort()
   if (flag('prune')) for (const name of stale) rmSync(join(folder, name))
   const files = new Set(
@@ -433,14 +497,18 @@ async function main() {
       .filter(isContentFile)
       .map((name) => name.slice(0, -5)),
   )
+  const shown = new Set(index.structures.map((s) => s.wikidata).filter((id) => files.has(id)))
+  const selection = `The ${limit} structures whose English Wikipedia article had the most page views from ${period.start} to ${period.end}`
   const updated = {
     ...index,
     sources: {
       ...index.sources,
       content: {
         name: 'English Wikipedia and Simple English Wikipedia (CC BY-SA 4.0); facts from Wikidata (CC0 1.0)',
-        selection: `The ${limit} structures whose English Wikipedia article had the most page views from ${period.start} to ${period.end}`,
-        files: files.size,
+        selection: woman
+          ? 'The texts of the man, and the articles of what only she has'
+          : selection,
+        files: shown.size,
         importedAt,
       },
     },

@@ -374,7 +374,7 @@ export default function SearchBox() {
 
   if (wide) {
     return (
-      <div className="relative w-[min(440px,40vw)]">
+      <div className="relative w-[min(440px,40vw)] xl:max-2xl:w-100">
         {field}
         {open && (
           <div

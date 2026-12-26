@@ -6,18 +6,37 @@
 // - text from the English (MBBS mode) and Simple English (Basic mode) Wikipedia articles;
 // - the body parts to show in 3D from Wikidata: anatomical location (P927) and afflicts
 //   (P689), matched to structures by Wikidata id, or by exactly the same name;
-// - where Wikidata names no place in the model, the body parts named in the introduction of
-//   the article (`basis: "introduction"`), so the reader can be told where they come from.
-// A page with neither gets an empty list and is reported.
+// - where Wikidata names no place in the model, the body parts named by the sentences of the
+//   story (`basis: "story"`) or else in the introduction of the article (`"introduction"`),
+//   so the reader can be told where they come from;
+// - the story shown step by step in the 3D body: whole sentences of the articles, chosen by
+//   the rules in disease-story.js and disease-rules.js;
+// - short facts from Wikidata, and the germs behind an infection with their kind and form,
+//   read from the articles of the germs (disease-facts.js).
+// Places are looked up in both bodies, the man's and the woman's. A page without a place gets
+// an empty list and is reported, and so is a page that tells fewer than two steps.
 //
 // Usage: node pipeline/content/diseases.js --data <AnatomyOverview-data> --cache <folder>
 //          [--review <file>] [--refresh] [--contact <address>]
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  articlesQuery,
+  causesOf,
+  factsOf,
+  factsQuery,
+  germOf,
+  kindInArticle,
+  standingOf,
+} from './disease-facts.js'
+import { bodyOf, placesOfStory, storyOf } from './disease-page.js'
+import { createPlaces } from './disease-places.js'
+import { STORY_OF_GROUP } from './disease-rules.js'
+import { articleSentences, withoutSounds } from './disease-sentences.js'
 import { readExtract, toSections } from './extract.js'
 import { WIKIS, generalName, sameName, wikiSource, wikidataSource } from './import.js'
-import { createClient, flag, option, qid } from './wikimedia.js'
+import { chunks, createClient, flag, option, qid } from './wikimedia.js'
 
 export const DISEASES_VERSION = 1
 
@@ -51,6 +70,13 @@ export const GROUPS = [
       'Ebola',
       'Smallpox',
       'Malaria',
+      'Yellow fever',
+      'Lassa fever',
+      'Chagas disease',
+      'African trypanosomiasis',
+      'Encephalitis',
+      'Peritonitis',
+      'Infective endocarditis',
     ],
   },
   {
@@ -69,6 +95,12 @@ export const GROUPS = [
       'Brain tumor',
       'Leukemia',
       'Melanoma',
+      'Ovarian cancer',
+      'Kidney cancer',
+      'Bladder cancer',
+      'Esophageal cancer',
+      'Thyroid cancer',
+      'Multiple myeloma',
     ],
   },
   {
@@ -80,6 +112,7 @@ export const GROUPS = [
       'Heart failure',
       'Atherosclerosis',
       'Pulmonary embolism',
+      'Aortic aneurysm',
     ],
   },
   {
@@ -94,6 +127,7 @@ export const GROUPS = [
       "Alzheimer's disease",
       "Parkinson's disease",
       'Amyotrophic lateral sclerosis',
+      'Pneumothorax',
     ],
   },
   {
@@ -183,6 +217,16 @@ export function matchPlaces(places, structures) {
   return { ids: [...ids], unmatched: places.filter((place) => !matched.has(place.wikidata)) }
 }
 
+/** The places in both bodies: what neither has is unmatched. */
+function matchInBoth(places, man, woman) {
+  const [his, hers] = [man, woman].map((structures) => matchPlaces(places, structures))
+  const missing = new Set(hers.unmatched.map((place) => place.wikidata))
+  return {
+    ids: [...new Set([...his.ids, ...hers.ids])],
+    unmatched: his.unmatched.filter((place) => missing.has(place.wikidata)),
+  }
+}
+
 // Words of the introduction that are too general, or usually mean something else.
 const NOT_PLACES = new Set(['body', 'back', 'head', 'cell', 'tail', 'root', 'base', 'neck'])
 
@@ -209,7 +253,7 @@ export function placesInText(text, structures) {
   return ids
 }
 
-async function fetchPage(client, wiki, title) {
+export async function fetchPage(client, wiki, title) {
   const answer = await client.api(WIKIS[wiki].host, {
     action: 'query',
     prop: 'extracts|revisions|pageprops|langlinks',
@@ -221,11 +265,64 @@ async function fetchPage(client, wiki, title) {
   })
   const page = answer?.query?.pages?.[0]
   if (!page || page.missing || !page.extract || !page.revisions?.length) return null
-  const { sections, skipped } = toSections(readExtract(page.extract), {
+  const tokens = withoutSounds(readExtract(page.extract))
+  const { sections, skipped } = toSections(tokens, {
     keys: DISEASE_SECTIONS,
     sectionOf: diseaseSection,
   })
-  return { page, sections, skipped }
+  return { page, sections, skipped, sentences: articleSentences(tokens) }
+}
+
+/**
+ * The germs that Wikidata gives as causes, by id, read from the introductions of their own
+ * English articles (or from the page here, for a germ that has one).
+ */
+async function fetchGerms(client, causes, pages, importedAt) {
+  const germs = new Map()
+  const rows = await client.sparql(articlesQuery(causes))
+  const nameOf = new Map(rows.map((row) => [qid(row.item), row.itemLabel]))
+  const titles = [...new Set(rows.map((row) => row.title))].sort()
+  const add = (page, sentences) => {
+    const id = page.pageprops?.wikibase_item
+    // "Virus" is no germ, and an article about something else is refused.
+    if (!nameOf.has(id) || germs.has(id) || id === 'Q808') return
+    const germ = germOf({ id, name: nameOf.get(id), sentences })
+    if (!germ) return
+    const standing = standingOf(sentences, germ.name)
+    germs.set(id, {
+      ...germ,
+      ...(standing.length && { standing }),
+      source: wikiSource('enwiki', page, importedAt),
+    })
+  }
+  for (const { articles } of pages) add(articles.enwiki.page, articles.enwiki.sentences)
+  for (const some of chunks(titles, 20)) {
+    const answer = await client.api(WIKIS.enwiki.host, {
+      action: 'query',
+      prop: 'extracts|revisions|pageprops',
+      exintro: '1',
+      exlimit: '20',
+      titles: some.join('|'),
+      redirects: '1',
+      rvprop: 'ids|timestamp',
+      ppprop: 'wikibase_item',
+    })
+    for (const page of answer?.query?.pages ?? []) {
+      if (page.extract) add(page, articleSentences(withoutSounds(readExtract(page.extract))))
+    }
+  }
+  return germs
+}
+
+/** The germs of one page: those Wikidata names, or the kinds its own article names. */
+function germsOfPage({ id, group, articles }, rows, germs) {
+  if (group !== 'infections') return []
+  const named = causesOf(rows, new Set([id]))
+    .map((cause) => germs.get(cause))
+    .filter(Boolean)
+  if (named.length) return named
+  const found = kindInArticle(articles.enwiki.sentences)
+  return (found?.kinds ?? []).map((kind) => ({ kind, evidence: [found.text] }))
 }
 
 const placesQuery = (ids) => `SELECT ?item ?value ?valueLabel WHERE {
@@ -246,6 +343,11 @@ async function main() {
   const client = createClient({ cache, contact: option('contact'), refresh: flag('refresh') })
   const importedAt = new Date().toISOString().slice(0, 10)
   const { structures } = JSON.parse(readFileSync(join(data, 'structures.json'), 'utf8'))
+  const womanIndex = join(data, 'woman', 'structures.json')
+  const woman = existsSync(womanIndex)
+    ? JSON.parse(readFileSync(womanIndex, 'utf8')).structures
+    : []
+  const finder = createPlaces(structures, woman)
 
   const pages = []
   const problems = []
@@ -276,30 +378,22 @@ async function main() {
       list.push({ wikidata, label: row.valueLabel ?? null })
     }
   }
-  const revisions = await client.api('www.wikidata.org', {
-    action: 'query',
-    titles: pages
-      .slice(0, 50)
-      .map(({ id }) => id)
-      .join('|'),
-    prop: 'revisions',
-    rvprop: 'ids',
-  })
-  const more = await client.api('www.wikidata.org', {
-    action: 'query',
-    titles: pages
-      .slice(50)
-      .map(({ id }) => id)
-      .join('|'),
-    prop: 'revisions',
-    rvprop: 'ids',
-  })
-  const revisionOf = new Map(
-    [...(revisions?.query?.pages ?? []), ...(more?.query?.pages ?? [])].map((page) => [
-      page.title,
-      page.revisions?.[0]?.revid,
-    ]),
-  )
+  const facts = await client.sparql(factsQuery([...places.keys()]))
+  const infections = pages.filter(({ group }) => group === 'infections')
+  const causes = causesOf(facts, new Set(infections.map(({ id }) => id)))
+  const germs = await fetchGerms(client, causes, pages, importedAt)
+  const revisionOf = new Map()
+  for (const some of chunks(pages, 50)) {
+    const revisions = await client.api('www.wikidata.org', {
+      action: 'query',
+      titles: some.map(({ id }) => id).join('|'),
+      prop: 'revisions',
+      rvprop: 'ids',
+    })
+    for (const page of revisions?.query?.pages ?? []) {
+      revisionOf.set(page.title, page.revisions?.[0]?.revid)
+    }
+  }
 
   const folder = join(data, 'diseases')
   mkdirSync(folder, { recursive: true })
@@ -319,15 +413,36 @@ async function main() {
         }
       }
     }
-    const found = matchPlaces(places.get(id), structures)
+    const name = articles.enwiki.page.title.replace(/ \(disease\)$/, '')
+    const sentences = Object.fromEntries(
+      Object.entries(articles).map(([wiki, article]) => [wiki, article?.sentences]),
+    )
+    const found = matchInBoth(places.get(id), structures, woman)
+    const inName = finder.find(name).flatMap(({ ids }) => ids)
+    const about = new Set([...inName, ...found.ids])
+    const story = storyOf(STORY_OF_GROUP[group], sentences, { places: finder, name, about })
     const intro = ['enwiki', 'simplewiki']
       .flatMap((wiki) => articles[wiki]?.sections.overview?.blocks ?? [])
       .map((block) => block.text ?? (block.items ?? []).join(' '))
       .join(' ')
-    const basis = found.ids.length ? 'wikidata' : 'introduction'
-    if (basis === 'introduction') found.ids = placesInText(intro, structures)
-    if (basis === 'wikidata') sources.wikidata = wikidataSource(id, revisionOf.get(id), importedAt)
-    const name = articles.enwiki.page.title.replace(/ \(disease\)$/, '')
+    let basis = 'wikidata'
+    if (!found.ids.length) {
+      const named = [structures, woman].flatMap((list) => placesInText(intro, list))
+      const own = placesOfStory(story, new Set(named))
+      basis = own.length ? 'story' : 'introduction'
+      found.ids = own.length ? own : [...new Set(named)]
+    }
+    // "Breast cancer" is about the breast, whatever else its item names.
+    if (inName.length) found.ids = [...new Set([...inName, ...found.ids])]
+    const known = factsOf(facts, id, articles.enwiki.sentences.map(({ text }) => text).join(' '))
+    const own = germsOfPage({ id, group, articles }, facts, germs)
+    const standing = group === 'microbes' ? standingOf(articles.enwiki.sentences, name) : []
+    const organism =
+      group === 'microbes' && germOf({ id, name, sentences: articles.enwiki.sentences })
+    if (basis === 'wikidata' || known.length) {
+      sources.wikidata = wikidataSource(id, revisionOf.get(id), importedAt)
+    }
+    const body = bodyOf(found.ids, structures, woman)
     const ordered = Object.fromEntries(
       DISEASE_SECTIONS.filter((key) => sections[key]).map((key) => [key, sections[key]]),
     )
@@ -338,11 +453,26 @@ async function main() {
       group,
       structures: found.ids,
       ...(found.ids.length && { basis }),
+      ...(body && { body }),
       sources,
+      ...(own.length && { germs: own }),
+      ...(organism && { germs: [organism] }),
+      ...(standing.length && { standing }),
+      ...(known.length && { facts: known }),
+      ...(story && { story }),
       sections: ordered,
     }
     writeFileSync(join(folder, `${id}.json`), `${JSON.stringify(page, null, 2)}\n`)
-    list.push({ id, name, group, structures: found.ids })
+    list.push({
+      id,
+      name,
+      group,
+      structures: found.ids,
+      ...(body && { body }),
+      ...(story && { steps: story.length }),
+      ...(standing.length && { standing: standing.map(({ key }) => key) }),
+    })
+    if (!story) problems.push({ title: name, problem: 'its article tells fewer than two steps' })
     if (!found.ids.length || found.unmatched.length) {
       problems.push({ title: name, matched: found.ids, unmatched: found.unmatched })
     }
@@ -356,7 +486,10 @@ async function main() {
   const review = option('review')
   if (review) writeFileSync(review, `${JSON.stringify(problems, null, 2)}\n`)
   const shown = list.filter((page) => page.structures.length).length
-  console.log(`${list.length} pages written, ${shown} with body parts to show in 3D.`)
+  const told = list.filter((page) => page.steps).length
+  console.log(
+    `${list.length} pages written, ${shown} with body parts to show in 3D, ${told} with a story.`,
+  )
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main()

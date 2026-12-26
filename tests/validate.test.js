@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUDGETS, validate, validateContent } from '../pipeline/models/validate.js'
+import { BUDGETS, validate, validateContent, validateWoman } from '../pipeline/models/validate.js'
 
 const files = new Map([
   ['models/skeleton.glb', 3_000_000],
@@ -84,6 +84,13 @@ describe('validate', () => {
     expect(problems.some((p) => p.startsWith('models/big.glb'))).toBe(true)
     expect(problems.some((p) => p.startsWith('first view'))).toBe(true)
   })
+
+  it('counts what travels for the first view, not what lies on the disk', () => {
+    const files = new Map([['structures.json', BUDGETS.firstViewBytes + 1]])
+    const index = { firstView: ['structures.json'], structures: [] }
+    expect(validate(index, files)).toHaveLength(1)
+    expect(validate(index, files, undefined, new Map([['structures.json', 160_000]]))).toEqual([])
+  })
 })
 
 describe('validateContent', () => {
@@ -161,5 +168,122 @@ describe('validateContent', () => {
         expect.stringMatching(/unknown structure "missing"/),
       ]),
     )
+  })
+})
+
+describe('woman', () => {
+  const file = 'woman/models/skeletal-desktop.glb'
+  const man = {
+    structures: [
+      {
+        id: 'skeleton',
+        name: 'Skeleton',
+        system: 'skeletal',
+        parent: null,
+        children: ['femur-left'],
+      },
+      {
+        id: 'femur-left',
+        name: 'Femur',
+        latin: 'Femur',
+        wikidata: 'Q1',
+        side: 'left',
+        mesh: { file: 'models/skeletal-desktop.glb', node: 'Femur.l' },
+      },
+    ],
+  }
+  const hers = () => ({
+    body: 'woman',
+    systems: [{ id: 'skeletal', models: { desktop: file } }],
+    structures: [
+      {
+        id: 'skeleton',
+        name: 'Skeleton',
+        system: 'skeletal',
+        parent: null,
+        children: ['femur-left', 'uterus'],
+      },
+      {
+        id: 'femur-left',
+        name: 'Femur',
+        latin: 'Femur',
+        wikidata: 'Q1',
+        side: 'left',
+        system: 'skeletal',
+        parent: 'skeleton',
+        children: [],
+        mesh: { file, node: 'femur-left' },
+        origin: 'scan',
+        hasContent: true,
+      },
+      {
+        id: 'uterus',
+        name: 'Uterus',
+        wikidata: 'Q2',
+        system: 'skeletal',
+        parent: 'skeleton',
+        children: [],
+        mesh: { file, node: 'uterus' },
+        origin: 'fitted',
+        hasContent: false,
+      },
+    ],
+  })
+
+  it('passes an index that agrees with the man', () => {
+    const files = new Map([[file, 1000]])
+    expect(validate(hers(), files, new Map([[file, new Set(['femur-left', 'uterus'])]]))).toEqual(
+      [],
+    )
+    expect(validateWoman(hers(), man, files)).toEqual([])
+  })
+
+  it('finds missing origins, other names, empty groups and heavy files', () => {
+    const bad = hers()
+    delete bad.body
+    bad.structures[1].origin = undefined
+    bad.structures[1].name = 'Thigh bone'
+    bad.structures[2].mesh.file = 'models/skeletal-desktop.glb'
+    bad.structures.push({ id: 'ribs', name: 'Ribs', system: 'skeletal', children: [] })
+    bad.systems.push({ id: 'joints', models: {} })
+    const problems = validateWoman(bad, man, new Map([[file, 9_000_000]]))
+    expect(problems).toEqual([
+      expect.stringMatching(/"body" must be "woman"/),
+      expect.stringMatching(/"femur-left": origin must be/),
+      expect.stringMatching(/"femur-left": name differs/),
+      expect.stringMatching(/"uterus": mesh file .* is not hers/),
+      expect.stringMatching(/"ribs": group without any part/),
+      expect.stringMatching(/system "joints": holds no part/),
+      expect.stringMatching(/over the 8\.00 MB budget/),
+    ])
+  })
+
+  it('lets a text serve structures of either body', () => {
+    const source = {
+      name: 'English Wikipedia',
+      url: 'https://en.wikipedia.org/',
+      licence: 'CC BY-SA 4.0',
+      revision: 1,
+      importedAt: '2026-12-24',
+    }
+    const text = (id, structures) => ({
+      version: 1,
+      id,
+      structures,
+      sources: { enwiki: source },
+      sections: {
+        overview: { mbbs: { source: 'enwiki', blocks: [{ type: 'p', text: 'Text.' }] } },
+      },
+    })
+    const his = { structures: [{ ...man.structures[1], hasContent: true }] }
+    const contents = new Map([['content/Q1.json', text('Q1', ['femur-left'])]])
+    expect(validateContent(his, contents, hers())).toEqual([])
+    contents.set('content/Q2.json', text('Q2', ['uterus']))
+    expect(validateContent(his, contents, hers())).toEqual([
+      'woman: "uterus": a content file lists it but hasContent is false',
+    ])
+    expect(validateContent(his, contents)).toEqual([
+      'content/Q2.json: structure "uterus" does not exist',
+    ])
   })
 })

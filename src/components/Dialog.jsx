@@ -1,6 +1,6 @@
 // A dialog in the middle of the page (a sheet from below on phones). The browser's own dialog
 // element keeps the focus inside, closes on Escape and gives the focus back afterwards.
-import { useEffect, useId, useRef } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { IconX } from '@tabler/icons-react'
 import { iconButton } from './ui.js'
 
@@ -8,7 +8,9 @@ export default function Dialog({ title, onClose, wide = false, children, footer 
   const dialog = useRef(null)
   const titleId = useId()
 
-  useEffect(() => {
+  // A layout effect closes the window while it is still on the page: only then does the browser
+  // give the focus back.
+  useLayoutEffect(() => {
     const element = dialog.current
     if (!element.open) element.showModal()
     return () => element.close()

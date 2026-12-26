@@ -1,12 +1,17 @@
 // Asks for a name: for a saved view, a study set, or a new name of either.
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { MOST_NAME } from '../library/library.js'
 import Dialog from './Dialog.jsx'
 import { field, primaryButton, textButton } from './ui.js'
 
 export default function NameDialog({ title, label, start = '', action = 'Save', onDone, onClose }) {
   const [name, setName] = useState(start)
+  const input = useRef(null)
   const id = useId()
+
+  // autoFocus would come too early: nothing in a window can have the focus before it is open.
+  useEffect(() => input.current.focus(), [])
+
   return (
     <Dialog title={title} onClose={onClose}>
       <form
@@ -22,7 +27,7 @@ export default function NameDialog({ title, label, start = '', action = 'Save', 
         </label>
         <input
           id={id}
-          autoFocus
+          ref={input}
           value={name}
           maxLength={MOST_NAME}
           autoComplete="off"

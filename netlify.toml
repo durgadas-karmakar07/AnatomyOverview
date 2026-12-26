@@ -26,10 +26,14 @@
 # texts and the pictures of the study cards.
 # 'wasm-unsafe-eval' lets the model decoder (meshoptimizer, WebAssembly) start; it allows
 # WebAssembly only, not JavaScript eval.
+# The addresses of Google are for signing in (src/account/firebase.js): its script and the frame
+# of the Firebase project open Google's window, three services check the sign-in and keep the
+# library, and lh3.googleusercontent.com has the photos. Nothing asks them before somebody opens
+# the sign-in.
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https://durgadas-karmakar07.github.io; font-src 'self' data:; connect-src 'self' https://durgadas-karmakar07.github.io; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://apis.google.com; style-src 'self'; img-src 'self' data: blob: https://durgadas-karmakar07.github.io https://lh3.googleusercontent.com; font-src 'self' data:; connect-src 'self' https://durgadas-karmakar07.github.io https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src https://anatomyoverview.firebaseapp.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
     Cross-Origin-Opener-Policy = "same-origin-allow-popups"

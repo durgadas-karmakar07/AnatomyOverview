@@ -1,6 +1,7 @@
 // Settings of the interface, remembered in this browser: theme, size of the labels in the 3D
 // view, and motion. 3D quality, study mode and skin tone are kept by the viewer itself.
 import { create } from 'zustand'
+import { onSavedElsewhere } from './saved.js'
 
 const STORAGE_KEY = 'ao.settings'
 
@@ -30,7 +31,7 @@ export function readSettings(saved) {
   return { ...DEFAULTS, ...Object.fromEntries(known.map(([key]) => [key, saved[key]])) }
 }
 
-function load() {
+export function loadSettings() {
   try {
     return readSettings(JSON.parse(window.localStorage.getItem(STORAGE_KEY)))
   } catch {
@@ -42,7 +43,7 @@ const matches = (query) =>
   typeof window !== 'undefined' && Boolean(window.matchMedia?.(query).matches)
 
 export const useSettings = create((set, get) => ({
-  ...load(),
+  ...loadSettings(),
   change(key, value) {
     set(readSettings({ ...get(), [key]: value }))
     const { theme, labels, motion } = get()
@@ -102,6 +103,10 @@ function printInLight() {
 export function startSettings() {
   applySettings()
   printInLight()
+  onSavedElsewhere(STORAGE_KEY, readSettings, (saved) => {
+    useSettings.setState(saved)
+    applySettings()
+  })
   for (const query of ['(prefers-color-scheme: light)', '(prefers-reduced-motion: reduce)']) {
     window.matchMedia(query).addEventListener('change', applySettings)
   }

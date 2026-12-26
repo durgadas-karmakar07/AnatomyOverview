@@ -1,6 +1,6 @@
 // The library of this browser, shared by the atlas and the Library page.
 import { create } from 'zustand'
-import { keepSaved, loadSaved } from '../lib/saved.js'
+import { keepSaved, loadSaved, onSavedElsewhere } from '../lib/saved.js'
 import { nextCard } from './flashcards.js'
 import { LIBRARY_KEY, MOST_NOTE, cleanName, mergeLibraries, readLibrary } from './library.js'
 
@@ -76,6 +76,11 @@ export const useLibrary = create((set, get) => {
 
     /** Adds a library from a file to this one. */
     addLibrary: (other) => change(mergeLibraries(plainLibrary(get()), readLibrary(other))),
+    /** Takes the place of everything saved. */
+    replaceLibrary: (library) => change(readLibrary(library)),
     clearLibrary: () => change(readLibrary(null)),
   }
 })
+
+// All open pages show the same library, and none writes over what another one has saved.
+onSavedElsewhere(LIBRARY_KEY, readLibrary, (library) => useLibrary.setState(library))

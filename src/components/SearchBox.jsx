@@ -1,12 +1,14 @@
 // Search: a field in the top bar from 768 px, a full-screen search on phones. Results are
 // grouped by layer with the Latin name as a second line; arrow keys, Enter and Esc work.
+// Parts that only the other body has are offered too, with a "Man" or "Woman" label.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { IconArrowLeft, IconSearch } from '@tabler/icons-react'
 import { useMediaQuery } from '../lib/useMediaQuery.js'
+import { otherBody } from '../viewer/data.js'
 import { LAYER_BY_ID } from '../viewer/layers.js'
 import { createSearch, runSearch } from '../viewer/search.js'
 import { useViewer } from '../viewer/store.js'
-import { SIDE_LABELS, layerDot, layerLabel } from './labels.js'
+import { BODY_LABELS, SIDE_LABELS, layerDot, layerLabel } from './labels.js'
 import { iconButton } from './ui.js'
 
 const RECENT_KEY = 'ao.recent'
@@ -36,7 +38,9 @@ function saveRecent(id) {
 function recentResult(index, id) {
   if (id.startsWith('layer:')) {
     const layer = LAYER_BY_ID.get(id.slice('layer:'.length))
-    return layer ? { id, name: layer.label, type: 'layer', layer: layer.id } : null
+    return layer && index.layerParts.has(layer.id)
+      ? { id, name: layer.label, type: 'layer', layer: layer.id }
+      : null
   }
   const structure = index.byId.get(id)
   const first = index.ownParts(id)[0]
@@ -76,6 +80,11 @@ function ResultRow({ result, active, optionId, onChoose }) {
           <p className="truncate font-serif text-small text-text-muted italic">{result.latin}</p>
         )}
       </div>
+      {result.body && (
+        <span className="shrink-0 rounded-badge border border-line-2 px-1.5 text-micro text-text-body">
+          {BODY_LABELS[result.body]}
+        </span>
+      )}
       {detail && <span className="shrink-0 text-micro text-text-muted">{detail}</span>}
     </div>
   )
@@ -93,6 +102,7 @@ function Results({
   onChoose,
   ready,
   recent,
+  suggested,
 }) {
   const optionId = (index) => `${listId}-option-${index}`
   // Where each group starts in the flat list that the arrow keys move through.
@@ -136,7 +146,7 @@ function Results({
       <div className="px-3 py-4">
         <p className="text-small text-text-muted">No match. Try the Latin name or a system.</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {SUGGESTED_LAYERS.map((id) => (
+          {suggested.map((id) => (
             <button
               key={id}
               type="button"
@@ -203,31 +213,48 @@ function Results({
 
 export default function SearchBox() {
   const index = useViewer((state) => state.index)
+  const other = useViewer((state) => otherBody(state.body))
+  const otherIndex = useViewer((state) => state.indexes[otherBody(state.body)])
   const wide = useMediaQuery('(min-width: 768px)')
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState(null)
   const [active, setActive] = useState(0)
-  const [search, setSearch] = useState(null)
+  // One search per body, by its index, made when it is first needed.
+  const [searches, setSearches] = useState(() => new Map())
   const [recentIds, setRecentIds] = useState(loadRecent)
-  const building = useRef(false)
+  const building = useRef(new Set())
   const input = useRef(null)
   const listId = useId()
 
+  const search = searches.get(index)
+  const otherSearch = searches.get(otherIndex)
+
+  // The other body's search follows once this one's is ready, so it never holds it up.
   const prepare = () => {
-    if (search || building.current || !index) return
-    building.current = true
-    createSearch(index).then(setSearch)
+    const next = search ? otherIndex : index
+    if (!next || building.current.has(next)) return
+    building.current.add(next)
+    createSearch(next).then((made) => setSearches((map) => new Map(map).set(next, made)))
   }
 
-  const { groups, layers } = useMemo(
-    () => (search ? runSearch(search, query, filter) : { groups: [], layers: [] }),
-    [search, query, filter],
-  )
-  const recent = useMemo(
-    () => (index ? recentIds.map((id) => recentResult(index, id)).filter(Boolean) : []),
-    [index, recentIds],
-  )
+  const { groups, layers } = useMemo(() => {
+    if (!search) return { groups: [], layers: [] }
+    const extra = otherSearch && {
+      body: other,
+      search: otherSearch,
+      isHere: (id) => index.partsUnder(id).length > 0,
+    }
+    return runSearch(search, query, filter, extra)
+  }, [search, otherSearch, other, index, query, filter])
+  const recent = useMemo(() => {
+    if (!index) return []
+    const inOther = (id) => {
+      const result = otherIndex && !id.startsWith('layer:') ? recentResult(otherIndex, id) : null
+      return result && { ...result, body: other }
+    }
+    return recentIds.map((id) => recentResult(index, id) ?? inOther(id)).filter(Boolean)
+  }, [index, otherIndex, other, recentIds])
   const flat = query.trim() ? groups.flatMap((group) => group.results) : recent
 
   const close = () => {
@@ -238,7 +265,7 @@ export default function SearchBox() {
   }
 
   const choose = (result) => {
-    useViewer.getState().showStructure(result.id)
+    useViewer.getState().showStructure(result.id, result.body)
     setRecentIds(saveRecent(result.id))
     close()
   }
@@ -259,6 +286,11 @@ export default function SearchBox() {
   useEffect(() => {
     if (open) prepare()
   })
+
+  // The parts of the other body are read in the background once the search is used.
+  useEffect(() => {
+    if (open && index) useViewer.getState().loadIndex(other)
+  }, [open, index, other])
 
   const onKeyDown = (event) => {
     if (event.key === 'ArrowDown') {
@@ -313,7 +345,7 @@ export default function SearchBox() {
         className="h-[42px] w-full rounded-control border border-line-2 bg-panel-2 pr-10 pl-10 text-ui text-text placeholder:text-text-muted"
       />
       {wide && (
-        <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-badge border border-line-2 px-1.5 text-micro text-text-dim">
+        <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-badge border border-line-2 px-1.5 text-micro text-text-muted">
           /
         </kbd>
       )}
@@ -336,6 +368,7 @@ export default function SearchBox() {
       onChoose={choose}
       ready={Boolean(search)}
       recent={recent}
+      suggested={SUGGESTED_LAYERS.filter((id) => index?.layerParts.has(id))}
     />
   )
 

@@ -8,6 +8,9 @@ export default function SelectionTray() {
   const selectedIds = useViewer((state) => state.selectedIds)
   const index = useViewer((state) => state.index)
   const isolated = useViewer((state) => state.focus?.mode === 'isolate')
+  const labelled = useViewer(
+    (state) => state.labelsShown && state.selectedIds.every((id) => state.pinned.includes(id)),
+  )
   const viewer = useViewer.getState
   if (selectedIds.length < 2 || !index) return null
 
@@ -25,6 +28,14 @@ export default function SelectionTray() {
           onClick={() => viewer().toggleIsolate()}
         >
           {isolated ? 'Show everything' : 'Show only these'}
+        </button>
+        <button
+          type="button"
+          aria-pressed={labelled}
+          className="h-11 rounded-full px-3 text-small text-accent hover:bg-accent-soft aria-pressed:bg-accent-soft md:h-8"
+          onClick={() => viewer().toggleLabels()}
+        >
+          Label all
         </button>
         <button
           type="button"

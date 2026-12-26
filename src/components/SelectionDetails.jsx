@@ -1,29 +1,67 @@
-import { IconFocusCentered, IconX } from '@tabler/icons-react'
-import { textOwner, useDataFile } from '../viewer/content.js'
+import { IconFocusCentered, IconTag, IconX } from '@tabler/icons-react'
 import { useViewer } from '../viewer/store.js'
 import DiseaseDetails from './DiseaseDetails.jsx'
 import { SIDE_LABELS, layerDot, layerLabel } from './labels.js'
-import SourcedText from './SourcedText.jsx'
+import PartText from './PartText.jsx'
+import PartTools from './PartTools.jsx'
 import { textButton } from './ui.js'
 
-/** The text of a part, or of the structure it belongs to, which is then named first. */
-function PartText({ part }) {
-  const index = useViewer((state) => state.index)
-  const owner = textOwner(index, part.id)
-  const file = useDataFile(owner ? `content/${owner.wikidata}.json` : null)
-  if (!owner) {
-    return <p className="mt-5 text-small text-text-muted">No sourced text for this part yet.</p>
+const link = 'text-accent underline-offset-2 hover:underline'
+
+/**
+ * The scan a part of the man was taken from. The name of his source lists them in brackets, the
+ * usual one first: "... (Visible Human Male; brain: Allen reference brain; ...)".
+ */
+function scanOf(source, { name, system }) {
+  const [usual, ...others] = /\(([^)]*)\)/.exec(source?.name)?.[1].split('; ') ?? []
+  const about = system === 'nervous' ? 'brain' : name.toLowerCase()
+  return others.find((each) => each.startsWith(`${about}: `))?.slice(about.length + 2) ?? usual
+}
+
+/** Where a part comes from when it is not of the man's own model. */
+function OriginLine({ part }) {
+  const { origin } = part
+  const sources = useViewer((state) => state.index?.sources)
+  const body = useViewer((state) => state.body)
+  if (origin === 'fitted') {
+    return (
+      <p className="mt-3 text-micro text-text-muted">
+        Fitted from the male model to her body; position and size are approximate
+      </p>
+    )
   }
+  if (origin === 'drawn') {
+    return (
+      <p className="mt-3 text-micro text-text-muted">
+        Drawn for this atlas to show where it lies; not from a scan
+      </p>
+    )
+  }
+  if (origin !== 'scan') return null
+  const source = Object.values(sources ?? {}).find(({ name }) =>
+    name?.includes('Human Reference Atlas'),
+  )
+  const scan = body === 'man' ? scanOf(source, part) : 'Visible Human Female'
+  const atlas = ['Human Reference Atlas', scan].filter(Boolean).join(', ')
   return (
-    <div className="mt-5">
-      {owner.id !== part.id && (
-        <p className="text-small text-text-muted">
-          No text of its own yet. This is about{' '}
-          <strong className="font-medium text-text">{owner.name}</strong>, which it belongs to.
-        </p>
+    <p className="mt-3 text-micro text-text-muted">
+      From a real body:{' '}
+      {source?.url ? (
+        <a className={link} href={source.url} target="_blank" rel="noreferrer">
+          {atlas}
+        </a>
+      ) : (
+        atlas
       )}
-      <SourcedText file={file} />
-    </div>
+      {source?.licenceUrl && (
+        <>
+          ,{' '}
+          <a className={link} href={source.licenceUrl} target="_blank" rel="noreferrer">
+            {source.licence}
+          </a>
+        </>
+      )}
+    </p>
   )
 }
 
@@ -35,6 +73,8 @@ export default function SelectionDetails() {
   const select = useViewer((state) => state.select)
   const flyTo = useViewer((state) => state.flyTo)
   const disease = useViewer((state) => state.disease)
+  const toggleLabels = useViewer((state) => state.toggleLabels)
+  const labelled = useViewer((state) => state.labelsShown && state.pinned.includes(selectedId))
 
   return (
     <>
@@ -54,6 +94,7 @@ export default function SelectionDetails() {
           {SIDE_LABELS[part.side] && (
             <p className="mt-1 text-ui text-text-muted">{SIDE_LABELS[part.side]}</p>
           )}
+          <OriginLine part={part} />
           {others > 0 && (
             <p className="mt-1 text-small text-text-muted">
               and {others} more selected (see the tray below the 3D view)
@@ -63,18 +104,31 @@ export default function SelectionDetails() {
             <button type="button" className={textButton} onClick={() => flyTo()}>
               <IconFocusCentered size={18} stroke={1.5} aria-hidden="true" />
               Fly to
-              <kbd className="rounded-badge border border-line-2 px-1.5 text-micro text-text-dim">
+              <kbd className="rounded-badge border border-line-2 px-1.5 text-micro text-text-muted">
                 F
+              </kbd>
+            </button>
+            <button
+              type="button"
+              aria-pressed={labelled}
+              className={`${textButton} aria-pressed:border-accent aria-pressed:text-accent`}
+              onClick={() => toggleLabels([selectedId])}
+            >
+              <IconTag size={18} stroke={1.5} aria-hidden="true" />
+              Label
+              <kbd className="rounded-badge border border-line-2 px-1.5 text-micro text-text-muted">
+                L
               </kbd>
             </button>
             <button type="button" className={textButton} onClick={() => select(null)}>
               <IconX size={18} stroke={1.5} aria-hidden="true" />
               Clear
-              <kbd className="rounded-badge border border-line-2 px-1.5 text-micro text-text-dim">
+              <kbd className="rounded-badge border border-line-2 px-1.5 text-micro text-text-muted">
                 Esc
               </kbd>
             </button>
           </div>
+          <PartTools key={part.id} part={part} />
           {disease && (
             <button
               type="button"

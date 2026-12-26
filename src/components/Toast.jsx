@@ -16,7 +16,7 @@ export default function Toast() {
 
   const shown = toast && toast.id !== hiddenId
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[124px] flex justify-center px-3 md:top-16">
+    <div className="pointer-events-none absolute inset-x-0 top-[232px] flex justify-center px-3 md:top-16">
       <p
         role="status"
         className={`glass rounded-full px-4 py-2 text-small text-text ${

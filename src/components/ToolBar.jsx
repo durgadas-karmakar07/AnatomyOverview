@@ -1,5 +1,6 @@
-// The floating toolbar: Isolate, Ghost, Hide, Unhide all, Multi-select, Undo and Redo.
+// The floating toolbar: Isolate, Ghost, Hide, Unhide all, Multi-select, Label, Undo and Redo.
 import {
+  IconArtboard,
   IconArrowBackUp,
   IconArrowForwardUp,
   IconEye,
@@ -7,28 +8,38 @@ import {
   IconFocus2,
   IconGhost2,
   IconSquaresSelected,
+  IconTag,
 } from '@tabler/icons-react'
 import { useViewer } from '../viewer/store.js'
 
 const toolClass =
   'inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-card px-2.5 text-ui whitespace-nowrap text-text-body transition-[background-color,color,transform] duration-(--duration-fast) ease-standard hover:bg-panel-2 hover:text-text active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-9 md:min-w-9'
 
-// From 1024 to 1279 px the details column leaves the 3D view too narrow for every label.
+// From 1024 to 1399 px the details column leaves the 3D view too narrow for every label.
 const LABEL = {
   always: 'sr-only md:not-sr-only md:whitespace-nowrap',
   roomy:
-    'sr-only md:not-sr-only md:whitespace-nowrap lg:sr-only xl:not-sr-only xl:whitespace-nowrap',
+    'sr-only md:not-sr-only md:whitespace-nowrap lg:sr-only min-[1400px]:not-sr-only min-[1400px]:whitespace-nowrap',
   never: 'sr-only',
 }
 
-function Tool({ icon: Icon, label, shortcut, pressed, disabled, onClick, labelShown = 'always' }) {
+function Tool({
+  icon: Icon,
+  label,
+  shortcut,
+  pressed,
+  disabled,
+  onClick,
+  labelShown = 'always',
+  className = '',
+}) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
       disabled={disabled}
       title={shortcut ? `${label} (${shortcut})` : label}
-      className={toolClass}
+      className={`${toolClass} ${className}`}
       onClick={onClick}
     >
       <Icon size={18} stroke={1.5} aria-hidden="true" />
@@ -42,6 +53,13 @@ export default function ToolBar() {
   const focus = useViewer((state) => state.focus)
   const hiddenCount = useViewer((state) => state.hidden.length)
   const multiSelect = useViewer((state) => state.multiSelect)
+  const pinned = useViewer((state) => state.pinned)
+  const labelled = useViewer(
+    (state) =>
+      state.labelsShown &&
+      state.selectedIds.length > 0 &&
+      state.selectedIds.every((id) => state.pinned.includes(id)),
+  )
   const canUndo = useViewer((state) => state.past.length > 0)
   const canRedo = useViewer((state) => state.future.length > 0)
   const viewer = useViewer.getState
@@ -89,6 +107,25 @@ export default function ToolBar() {
         labelShown="roomy"
         pressed={multiSelect}
         onClick={() => viewer().setMultiSelect(!multiSelect)}
+      />
+      {/* Phones have this button on the card of the selected part. */}
+      <Tool
+        icon={IconTag}
+        label={hasSelection || !pinned.length ? 'Label' : 'Show or hide labels'}
+        shortcut="L"
+        labelShown="never"
+        className="max-md:hidden"
+        pressed={labelled}
+        disabled={!hasSelection && !pinned.length}
+        onClick={() => viewer().toggleLabels()}
+      />
+      <Tool
+        icon={IconArtboard}
+        label="Diagram"
+        shortcut="D"
+        labelShown="never"
+        className="max-md:hidden"
+        onClick={() => viewer().openActivity('diagram')}
       />
       <span aria-hidden="true" className="mx-1 h-6 w-px bg-line-2" />
       <Tool

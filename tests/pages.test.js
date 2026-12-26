@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageFor } from '../src/lib/pages.js'
+import { pageFor, titleFor } from '../src/lib/pages.js'
 
 describe('pageFor', () => {
   it('shows Home at the root', () => {
@@ -22,8 +22,17 @@ describe('pageFor', () => {
     })
   })
 
+  it('knows every page and its title', () => {
+    for (const page of ['study', 'library', 'about', 'credits', 'privacy', 'terms']) {
+      expect(pageFor({ pathname: `/${page}`, hash: '' }).page).toBe(page)
+      expect(titleFor(page)).toMatch(/ · AnatomyOverview$/)
+    }
+    expect(titleFor('home')).toBe('AnatomyOverview')
+    expect(titleFor('notFound')).toContain('Page not found')
+  })
+
   it('keeps Home for other hashes, and says so when an address is unknown', () => {
     expect(pageFor({ pathname: '/', hash: '#home-features' }).page).toBe('home')
-    expect(pageFor({ pathname: '/about', hash: '' }).page).toBe('notFound')
+    expect(pageFor({ pathname: '/nothing-here', hash: '' }).page).toBe('notFound')
   })
 })

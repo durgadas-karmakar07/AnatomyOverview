@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { primaryButton, textButton } from '../components/ui.js'
-import { EXPLORE_PATH } from '../lib/pages.js'
+import { EXPLORE_PATH, STUDY_PATH } from '../lib/pages.js'
 
 export default function NotFound() {
   useEffect(() => {
@@ -17,6 +17,9 @@ export default function NotFound() {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <a href={EXPLORE_PATH} className={primaryButton}>
             Open the atlas
+          </a>
+          <a href={STUDY_PATH} className={textButton}>
+            Study
           </a>
           <a href="/" className={textButton}>
             Go to Home

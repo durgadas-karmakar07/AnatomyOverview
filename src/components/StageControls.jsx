@@ -1,21 +1,30 @@
-// Everything that floats over the 3D view: camera style, view controls, peel slider,
+// Everything that floats over the 3D view: man or woman, camera style, view controls, peel slider,
 // loading status, hover label, selected part, and the layers and details drawers on
 // smaller screens.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import {
   IconBook2,
+  IconBookmark,
+  IconBookmarkFilled,
   IconFocusCentered,
   IconHome,
+  IconMan,
   IconMinus,
   IconPlus,
   IconStack2,
+  IconTag,
+  IconWoman,
   IconX,
 } from '@tabler/icons-react'
 import { useMediaQuery } from '../lib/useMediaQuery.js'
+import { useLibrary } from '../library/store.js'
+import { BODIES } from '../viewer/data.js'
 import { LAYERS, PEEL_MAX, peelStop } from '../viewer/layers.js'
-import { useViewer } from '../viewer/store.js'
-import { SIDE_LABELS, layerDot, layerLabel } from './labels.js'
+import { isSwitching, useViewer } from '../viewer/store.js'
+import { BODY_LABELS, SIDE_LABELS, layerDot, layerLabel } from './labels.js'
 import LayersPanel from './LayersPanel.jsx'
+import PhoneSheet from './PhoneSheet.jsx'
+import PinnedLabels from './PinnedLabels.jsx'
 import SelectionDetails from './SelectionDetails.jsx'
 import SelectionTray from './SelectionTray.jsx'
 import Toast from './Toast.jsx'
@@ -30,6 +39,35 @@ const VIEWS = [
   { label: 'Top view', direction: [0, 1, 0] },
   { label: 'Bottom view', direction: [0, -1, 0] },
 ]
+
+const BODY_ICONS = { man: IconMan, woman: IconWoman }
+
+function BodySwitch() {
+  // The body asked for is marked at once, also while its list of parts is still loading.
+  const chosen = useViewer((state) => state.pendingBody ?? state.body)
+  const setBody = useViewer((state) => state.setBody)
+
+  return (
+    <div role="group" aria-label="Man or woman" className="glass flex gap-1 rounded-card p-1">
+      {BODIES.map((body) => {
+        const Icon = BODY_ICONS[body]
+        return (
+          <button
+            key={body}
+            type="button"
+            aria-pressed={chosen === body}
+            title={`Show the ${body}'s body`}
+            className={`${segment} flex items-center gap-1`}
+            onClick={() => setBody(body)}
+          >
+            <Icon size={18} stroke={1.5} aria-hidden="true" className="hidden md:block" />
+            {BODY_LABELS[body]}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 function CameraStyle() {
   const mode = useViewer((state) => state.cameraMode)
@@ -112,6 +150,39 @@ function ViewControls() {
   )
 }
 
+const PEEL_OPTIONS = [
+  { id: 'whole', label: 'Whole', hint: 'The slider takes layers off the whole body' },
+  { id: 'half', label: 'Half', hint: "The slider takes layers off the body's left half (S)" },
+  { id: 'xray', label: 'X-ray', hint: 'Outer layers become glowing outlines (X)' },
+]
+
+/** What the slider does with the layers it passes. */
+function PeelStyle({ vertical }) {
+  const style = useViewer((state) => state.peelStyle)
+  const setPeelStyle = useViewer((state) => state.setPeelStyle)
+  return (
+    <div
+      role="group"
+      aria-label="How layers come off"
+      className={vertical ? 'flex w-full flex-col gap-0.5' : 'flex shrink-0 gap-0.5'}
+    >
+      {/* Phones have room for two: pressing the chosen one again goes back to the whole body. */}
+      {PEEL_OPTIONS.filter(({ id }) => vertical || id !== 'whole').map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          aria-pressed={style === option.id}
+          title={option.hint}
+          className={`${segment} ${vertical ? 'w-full flex-none md:h-7' : 'px-2.5'} text-small whitespace-nowrap`}
+          onClick={() => setPeelStyle(!vertical && style === option.id ? 'whole' : option.id)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function PeelSlider() {
   const peel = useViewer((state) => state.peel)
   const setPeel = useViewer((state) => state.setPeel)
@@ -131,7 +202,7 @@ function PeelSlider() {
       onChange={(event) => setPeel(Number(event.target.value))}
       className={
         vertical
-          ? 'h-56 w-6 accent-accent [direction:ltr] [writing-mode:vertical-lr]'
+          ? 'h-44 w-6 accent-accent [direction:ltr] [writing-mode:vertical-lr]'
           : 'h-6 min-w-0 flex-1 accent-accent'
       }
     />
@@ -143,30 +214,84 @@ function PeelSlider() {
         <label htmlFor="peel" className="text-section text-text-muted uppercase">
           Peel
         </label>
-        <span className="text-micro text-text-dim">Outside</span>
+        <span className="text-micro text-text-muted">Outside</span>
         {slider}
-        <span className="text-micro text-text-dim">Inside</span>
+        <span className="text-micro text-text-muted">Inside</span>
         <p
           className="line-clamp-2 min-h-8 text-center text-micro text-text-body"
           aria-hidden="true"
         >
           {stopName}
         </p>
+        <PeelStyle vertical />
       </div>
     )
   }
 
   return (
-    <div className="glass pointer-events-auto absolute inset-x-3 bottom-3 rounded-float px-4 py-2">
-      <div className="flex items-center gap-3">
-        <label htmlFor="peel" className="text-section text-text-muted uppercase">
-          Peel
-        </label>
-        {slider}
+    <div className="glass pointer-events-auto absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-float py-1.5 pr-1.5 pl-4">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <label htmlFor="peel" className="text-section text-text-muted uppercase">
+            Peel
+          </label>
+          {slider}
+        </div>
+        <p className="truncate text-micro text-text-body" aria-hidden="true">
+          Outer layer: {stopName}
+        </p>
       </div>
-      <p className="truncate text-micro text-text-body" aria-hidden="true">
-        Outer layer: {stopName}
+      <PeelStyle />
+    </div>
+  )
+}
+
+const statusPill =
+  'glass absolute top-[136px] left-3 rounded-float px-3 py-1.5 text-small text-text-body md:top-[68px] md:left-4'
+/** Keeps a long text away from the zoom buttons. */
+const besideZoom = 'pointer-events-none max-w-[calc(100%-100px)] md:max-w-[480px]'
+
+/** The download of the other body, while the one before stays on screen. */
+function SwitchProgress() {
+  const body = useViewer((state) => state.pendingBody ?? state.body)
+  // The mean progress of the visible layers' files; 0 while the list of parts is read.
+  const progress = useViewer((state) => {
+    if (state.pendingBody) return 0
+    const files = new Set(
+      LAYERS.filter(({ id }) => state.layers[id].visible && state.index.layerParts.has(id)).map(
+        (layer) => layer.system,
+      ),
+    )
+    const done = [...files].reduce((sum, id) => sum + (state.systems[id]?.progress ?? 0), 0)
+    return files.size ? done / files.size : 1
+  })
+  return (
+    <p className={`${statusPill} ${besideZoom}`}>
+      Loading the {body}&apos;s body{' '}
+      <span className="text-text-muted">{Math.round(progress * 100)}%</span>
+    </p>
+  )
+}
+
+/** The other body could not be opened; the one on screen keeps working. */
+function BodyError({ error }) {
+  return (
+    <div className={`${statusPill} pointer-events-auto flex max-w-[272px] items-center gap-1`}>
+      <p role="alert">
+        Couldn&apos;t load the {error.body}&apos;s body. Check your connection and{' '}
+        <button type="button" className="text-accent underline" onClick={error.retry}>
+          try again
+        </button>
+        .
       </p>
+      <button
+        type="button"
+        aria-label="Close message"
+        className={iconButton}
+        onClick={() => useViewer.setState({ bodyError: null })}
+      >
+        <IconX size={16} stroke={1.5} aria-hidden="true" />
+      </button>
     </div>
   )
 }
@@ -174,6 +299,11 @@ function PeelSlider() {
 function LoadingStatus() {
   const layers = useViewer((state) => state.layers)
   const systems = useViewer((state) => state.systems)
+  const switching = useViewer((state) => state.pendingBody !== null || isSwitching(state))
+  const bodyError = useViewer((state) => state.bodyError)
+  if (switching) return <SwitchProgress />
+  if (bodyError) return <BodyError error={bodyError} />
+
   // Each file being downloaded, named by the visible layers that wait for it.
   const loading = Object.entries(systems)
     .filter(([, download]) => download.status === 'loading')
@@ -185,7 +315,7 @@ function LoadingStatus() {
   if (!loading.length) return null
 
   return (
-    <div className="glass pointer-events-none absolute top-[72px] left-3 rounded-full px-3 py-1.5 text-small text-text-body md:top-4 md:left-1/2 md:-translate-x-1/2">
+    <div className={`${statusPill} ${besideZoom}`}>
       {loading.map((item) => (
         <p key={item.system}>
           Loading {item.names.join(', ')}{' '}
@@ -202,6 +332,23 @@ function StageMessage() {
     Object.values(state.layers).some((layer) => layer.visible),
   )
   const start = useViewer((state) => state.start)
+  const body = useViewer((state) => state.body)
+  // Which of the visible layers this body has, as one text so the view renders on change only.
+  const present = useViewer((state) =>
+    LAYERS.filter(({ id }) => state.layers[id].visible && state.index?.layerParts.has(id))
+      .map((layer) => layer.id)
+      .join(' '),
+  )
+  // Every file of the visible layers failed, so there is nothing to see.
+  const failed = useViewer((state) => {
+    const files = LAYERS.filter(({ id }) => present.split(' ').includes(id)).map((l) => l.system)
+    return (
+      !isSwitching(state) &&
+      files.length > 0 &&
+      files.every((id) => state.systems[id]?.status === 'error' && !state.models[id])
+    )
+  })
+  const loadLayer = useViewer((state) => state.loadLayer)
 
   let message = null
   if (indexStatus === 'error') {
@@ -218,6 +365,22 @@ function StageMessage() {
     message = 'Loading the body…'
   } else if (!anyVisible) {
     message = 'All layers are off. Turn one on in Layers.'
+  } else if (!present) {
+    message = `The ${body}'s model has no parts in the layers that are on. Turn on another one in Layers.`
+  } else if (failed) {
+    message = (
+      <>
+        Couldn&apos;t load the 3D model. Check your connection and{' '}
+        <button
+          type="button"
+          className="text-accent underline"
+          onClick={() => present.split(' ').forEach(loadLayer)}
+        >
+          try again
+        </button>
+        .
+      </>
+    )
   }
   if (!message) return null
 
@@ -261,6 +424,9 @@ function HoverLabel({ stageRef }) {
   )
 }
 
+const cardTool =
+  'flex h-11 items-center justify-center gap-1.5 rounded-control bg-panel-2 text-small text-text-body aria-pressed:text-accent'
+
 /** The selected part on phones; several parts use the tray. */
 function SelectionCard({ onRead }) {
   const selectedId = useViewer((state) =>
@@ -270,6 +436,8 @@ function SelectionCard({ onRead }) {
   const layer = useViewer((state) => (part ? state.index?.layers.get(part.id) : null))
   const select = useViewer((state) => state.select)
   const flyTo = useViewer((state) => state.flyTo)
+  const labelled = useViewer((state) => state.labelsShown && state.pinned.includes(selectedId))
+  const saved = useLibrary((state) => state.marks.includes(selectedId))
   if (!part) return null
 
   return (
@@ -288,30 +456,49 @@ function SelectionCard({ onRead }) {
         </div>
         <button
           type="button"
-          aria-label={`Read about ${part.name}`}
-          title="Read"
-          className={`${iconButton} text-accent`}
-          onClick={onRead}
-        >
-          <IconBook2 size={20} stroke={1.5} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label="Fly to the selected part"
-          title="Fly to (F)"
-          className={iconButton}
-          onClick={() => flyTo()}
-        >
-          <IconFocusCentered size={18} stroke={1.5} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
           aria-label="Clear selection"
           title="Clear selection (Esc)"
           className={iconButton}
           onClick={() => select(null)}
         >
           <IconX size={18} stroke={1.5} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-1">
+        <button type="button" className={`${cardTool} text-accent`} onClick={onRead}>
+          <IconBook2 size={18} stroke={1.5} aria-hidden="true" />
+          Read
+        </button>
+        <button
+          type="button"
+          aria-label="Fly to the selected part"
+          className={cardTool}
+          onClick={() => flyTo()}
+        >
+          <IconFocusCentered size={18} stroke={1.5} aria-hidden="true" />
+          Fly to
+        </button>
+        <button
+          type="button"
+          aria-pressed={labelled}
+          className={cardTool}
+          onClick={() => useViewer.getState().toggleLabels([part.id])}
+        >
+          <IconTag size={18} stroke={1.5} aria-hidden="true" />
+          Label
+        </button>
+        <button
+          type="button"
+          aria-pressed={saved}
+          className={cardTool}
+          onClick={() => useLibrary.getState().toggleMark(part.id)}
+        >
+          {saved ? (
+            <IconBookmarkFilled size={18} aria-hidden="true" />
+          ) : (
+            <IconBookmark size={18} stroke={1.5} aria-hidden="true" />
+          )}
+          {saved ? 'Saved' : 'Save'}
         </button>
       </div>
     </div>
@@ -325,7 +512,7 @@ function DiseaseCard({ onRead }) {
   if (!disease) return null
 
   return (
-    <div className="glass pointer-events-auto absolute inset-x-3 bottom-[136px] flex items-center gap-2 rounded-float p-3 md:hidden">
+    <div className="glass pointer-events-auto absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-float p-3 md:hidden">
       <p className="min-w-0 flex-1 truncate font-serif text-brand font-medium text-text">
         {disease.name}
       </p>
@@ -345,62 +532,44 @@ function DiseaseCard({ onRead }) {
   )
 }
 
-/** The full text on phones: a sheet over the lower part of the 3D view. */
-function ReadingSheet({ onClose }) {
-  const closeRef = useRef(null)
-  const empty = useViewer((state) => !state.selectedId && !state.disease)
-
+/**
+ * The text of the selected part, the open disease page or the activity, on phones. It closes
+ * with what it is about.
+ */
+function ReadingSheet({ activity }) {
+  const setSheet = useViewer((state) => state.setSheet)
+  const title = useViewer((state) => {
+    if (activity) return activity.label
+    return state.index?.byId.get(state.selectedId)?.name ?? state.disease?.name ?? null
+  })
+  const empty = title === null
   useEffect(() => {
-    closeRef.current?.focus()
-    const onKey = (event) => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      onClose()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
-
-  // Closing the page or clearing the part inside the sheet closes the sheet with it.
-  useEffect(() => {
-    if (empty) onClose()
-  }, [empty, onClose])
-
+    if (empty) setSheet(null)
+  }, [empty, setSheet])
+  if (empty) return null
   return (
-    <div
-      role="dialog"
-      aria-label="Details"
-      className="pointer-events-auto absolute inset-x-0 top-[28%] bottom-0 z-20 overflow-y-auto rounded-t-float border-t border-line-2 bg-panel p-5 md:hidden"
-    >
-      <button
-        ref={closeRef}
-        type="button"
-        className={`${textButton} sticky top-0 z-10 float-right bg-panel`}
-        onClick={onClose}
-      >
-        Back to 3D
-      </button>
-      <SelectionDetails />
-    </div>
+    <PhoneSheet title={title}>
+      <Suspense fallback={null}>{activity ? <activity.Side /> : <SelectionDetails />}</Suspense>
+    </PhoneSheet>
   )
 }
 
 /**
- * The details of the selected part from 768 to 1023 px, as a drawer on the right below the
- * view controls and above the toolbar. Several selected parts use the tray instead.
+ * The details of the selected part or the activity from 768 to 1023 px, as a drawer on the
+ * right below the view controls and above the toolbar. Several selected parts use the tray.
  */
-function DetailsDrawer() {
+function DetailsDrawer({ activity }) {
   const single = useViewer(
     (state) => state.selectedIds.length === 1 || (state.disease && !state.selectedIds.length),
   )
-  if (!single) return null
+  if (!single && !activity) return null
 
   return (
     <aside
       aria-label="Details"
       className="glass pointer-events-auto absolute top-[240px] right-3 bottom-[76px] hidden w-[300px] animate-[drawer-in_var(--duration-slow)_var(--ease-emphasized)] overflow-y-auto rounded-float p-5 md:block lg:hidden"
     >
-      <SelectionDetails />
+      <Suspense fallback={null}>{activity ? <activity.Side /> : <SelectionDetails />}</Suspense>
     </aside>
   )
 }
@@ -439,38 +608,58 @@ function LayersDrawer({ tab, onTabChange, onClose }) {
 
 /**
  * `panel` is the tab the layers drawer shows below 1280 px, or null when it is closed. On
- * phones the Layers button opens it; from 768 px the icon rail does.
+ * phones the Layers button opens it; from 768 px the icon rail does. While an activity runs
+ * (see src/activities) its own controls take the place of the tools and cards.
  */
-export default function StageControls({ stageRef, panel, onOpenPanel, onClosePanel, onPanelTab }) {
-  const [reading, setReading] = useState(false)
-  const openReading = useCallback(() => setReading(true), [])
-  const closeReading = useCallback(() => setReading(false), [])
+export default function StageControls({
+  stageRef,
+  panel,
+  onOpenPanel,
+  onClosePanel,
+  onPanelTab,
+  activity,
+}) {
+  const reading = useViewer((state) => state.sheet !== null)
+  const openReading = () => useViewer.getState().setSheet('half')
+  const wide = useMediaQuery('(min-width: 768px)')
+  // An open disease page needs the room on a phone; the tools come back with a selected part.
+  const roomForTools = useViewer(
+    (state) => !activity && (wide || !state.disease || state.selectedIds.length > 0),
+  )
   return (
     <div className="pointer-events-none absolute inset-0">
       <StageMessage />
-      <HoverLabel stageRef={stageRef} />
-      <div className="pointer-events-auto absolute top-3 left-3 flex gap-2 md:top-4 md:left-4">
+      {!activity?.quiet && <PinnedLabels />}
+      {!activity?.quiet && <HoverLabel stageRef={stageRef} />}
+      {/* Phones: Layers and the body in the first row, the camera style in the second, clear of
+          the view cube on the right. */}
+      <div className="absolute top-3 left-3 flex max-w-[calc(100%-88px)] flex-wrap items-center gap-2 *:pointer-events-auto md:top-4 md:left-4 md:max-w-none">
         <button
           type="button"
           aria-expanded={panel !== null}
-          className={`${textButton} glass md:hidden`}
+          className={`${textButton} glass md:hidden ${activity?.quiet ? 'invisible absolute' : ''}`}
           onClick={(event) => (panel ? onClosePanel() : onOpenPanel('layers', event.currentTarget))}
         >
           <IconStack2 size={18} stroke={1.5} aria-hidden="true" />
           Layers
         </button>
+        <BodySwitch />
         <CameraStyle />
       </div>
       <ViewControls />
-      <PeelSlider />
+      {roomForTools && <PeelSlider />}
       <LoadingStatus />
-      <SelectionCard onRead={openReading} />
-      <DiseaseCard onRead={openReading} />
-      <DetailsDrawer />
-      <SelectionTray />
-      <ToolBar />
+      {!activity && (
+        <>
+          <SelectionCard onRead={openReading} />
+          <DiseaseCard onRead={openReading} />
+          <SelectionTray />
+        </>
+      )}
+      <DetailsDrawer activity={activity} />
+      {roomForTools && <ToolBar />}
       <Toast />
-      {reading && <ReadingSheet onClose={closeReading} />}
+      {reading && !wide && <ReadingSheet activity={activity} />}
       {panel && <LayersDrawer tab={panel} onTabChange={onPanelTab} onClose={onClosePanel} />}
     </div>
   )

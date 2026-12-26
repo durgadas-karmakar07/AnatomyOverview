@@ -1,32 +1,43 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import {
+  IconActivityHeartbeat,
   IconArrowRight,
-  IconBrandGithub,
+  IconCards,
   IconDeviceMobile,
   IconGhost2,
+  IconGitCompare,
   IconLink,
   IconListTree,
+  IconNote,
+  IconPhotoDown,
   IconSearch,
   IconStack2,
+  IconVirus,
 } from '@tabler/icons-react'
+import { SiteFooter, SiteHeader } from '../components/SiteFrame.jsx'
 import { primaryButton, textButton } from '../components/ui.js'
-import { EXPLORE_PATH } from '../lib/pages.js'
+import { EXPLORE_PATH, STUDY_PATH } from '../lib/pages.js'
+import { lessonFor } from '../study/lessons.js'
+import { PlateCard } from '../study/PlateCard.jsx'
+import { LAYERS } from '../viewer/layers.js'
 
 const HeroBody = lazy(() => import('./HeroBody.jsx'))
-
-const REPOSITORY = 'https://github.com/durgadas-karmakar07/AnatomyOverview'
-const CREDITS = `${REPOSITORY}/blob/main/CREDITS.md`
-const DATA_CREDITS =
-  'https://github.com/durgadas-karmakar07/AnatomyOverview-data/blob/main/CREDITS.md'
 
 // The organ layers on their own, framed on the trunk: a view link like any other.
 const ORGANS_VIEW = `${EXPLORE_PATH}#v=1&on=brain,sense,respiratory,heart,digestive,urinary,reproductive,endocrine&cam=0,1.2,0.02,0,1.571,1.7`
 
+const LESSONS = ['blood', 'food', 'skull-bones', 'brain-parts', 'down-the-spine', 'sight']
+
 const FEATURES = [
   {
     icon: IconStack2,
-    title: '18 layers to peel',
-    text: 'Show skin, muscles, bones, vessels, nerves and organs one by one, or peel them away from the outside in.',
+    title: `${LAYERS.length} layers to peel`,
+    text: 'Show skin, muscles, bones, vessels, nerves and organs one by one, peel them away, or cut the body in half.',
+  },
+  {
+    icon: IconGitCompare,
+    title: 'A man and a woman',
+    text: 'Two whole bodies with the same layers. Change from one to the other and keep the part you study.',
   },
   {
     icon: IconGhost2,
@@ -36,7 +47,32 @@ const FEATURES = [
   {
     icon: IconSearch,
     title: 'Search in English or Latin',
-    text: 'Find any of more than 3,600 parts by its name or its Terminologia Anatomica term, even with a typo.',
+    text: 'Find any of about 4,000 parts by its name or its Terminologia Anatomica term, even with a typo.',
+  },
+  {
+    icon: IconVirus,
+    title: 'Diseases on the body',
+    text: 'See step by step where a disease begins, how it moves through the body and what treatment does.',
+  },
+  {
+    icon: IconActivityHeartbeat,
+    title: 'Watch it move',
+    text: 'The heartbeat, breathing, the blood flow and muscles at work, as fast or as slow as you like.',
+  },
+  {
+    icon: IconCards,
+    title: 'Test yourself',
+    text: 'Quizzes on the 3D body, and flashcards that come back when it is time to see them again.',
+  },
+  {
+    icon: IconNote,
+    title: 'Notes and study sets',
+    text: 'Save parts and views, write notes and collect sets for an exam. They stay in your browser.',
+  },
+  {
+    icon: IconPhotoDown,
+    title: 'Diagrams and study sheets',
+    text: 'Turn any view into a labelled picture, or print it with its texts and your own notes.',
   },
   {
     icon: IconListTree,
@@ -51,20 +87,11 @@ const FEATURES = [
   {
     icon: IconDeviceMobile,
     title: 'Works on any screen',
-    text: 'Light models on phones, detailed ones on desktops. Nothing to install and no account needed.',
+    text: 'Light models on phones, detailed ones on desktops. No account needed, and it also works offline.',
   },
 ]
 
 const externalLink = 'rounded-badge underline decoration-line-2 underline-offset-4 hover:text-text'
-
-function Brand() {
-  return (
-    <a href="/" className="flex min-w-0 items-center gap-3 rounded-control">
-      <img src="/favicon.svg" alt="" width="34" height="34" className="shrink-0" />
-      <span className="truncate font-serif text-brand font-medium text-text">AnatomyOverview</span>
-    </a>
-  )
-}
 
 /** The 3D body starts loading once the browser is idle, so the text is drawn first. */
 function Hero3D() {
@@ -86,18 +113,11 @@ function Hero3D() {
 export default function Home() {
   return (
     <div className="flex min-h-full flex-col">
-      <header className="flex h-[62px] shrink-0 items-center gap-3 border-b border-line bg-panel px-3 sm:px-5">
-        <Brand />
-        <nav aria-label="Main" className="ml-auto flex shrink-0 items-center gap-2">
-          <a href={REPOSITORY} className={`${textButton} max-sm:hidden`}>
-            <IconBrandGithub size={18} stroke={1.5} aria-hidden="true" />
-            Source code
-          </a>
-          <a href={EXPLORE_PATH} className={textButton}>
-            Explore
-          </a>
-        </nav>
-      </header>
+      <SiteHeader page="home">
+        <a href={EXPLORE_PATH} className={`${primaryButton} max-sm:hidden`}>
+          Open the atlas
+        </a>
+      </SiteHeader>
 
       <main className="flex-1">
         <section
@@ -117,7 +137,7 @@ export default function Home() {
                 Turn the body around, peel away its layers and find any part by its English or Latin
                 name. Free, open source and made for students.
               </p>
-              <div className="mt-8 flex flex-wrap gap-3">
+              <div className="mt-8 flex flex-wrap items-center gap-3">
                 <a href={EXPLORE_PATH} className={primaryButton}>
                   Start exploring
                   <IconArrowRight size={18} stroke={1.5} aria-hidden="true" />
@@ -133,11 +153,34 @@ export default function Home() {
           </div>
         </section>
 
+        <section aria-labelledby="home-study" className="border-b border-line bg-panel">
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+            <h2 id="home-study" className="font-serif text-page font-medium text-text">
+              Learn step by step
+            </h2>
+            <p className="mt-2 max-w-[60ch] text-body text-text-body">
+              Guided journeys through the body, a card for every organ, bone and muscle, and quizzes
+              to test what you know.
+            </p>
+            <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
+              {LESSONS.map((id) => (
+                <li key={id}>
+                  <PlateCard id={id} title={lessonFor(id).title} body="man" />
+                </li>
+              ))}
+            </ul>
+            <a href={STUDY_PATH} className={`${textButton} mt-8`}>
+              All lessons and quizzes
+              <IconArrowRight size={18} stroke={1.5} aria-hidden="true" />
+            </a>
+          </div>
+        </section>
+
         <section aria-labelledby="home-features" className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
           <h2 id="home-features" className="font-serif text-page font-medium text-text">
             What you can do
           </h2>
-          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {FEATURES.map(({ icon: Icon, title, text }) => (
               <li key={title} className="rounded-card border border-line bg-panel p-5">
                 <span
@@ -171,18 +214,18 @@ export default function Home() {
                 >
                   Z-Anatomy
                 </a>
-                , based on BodyParts3D by the Database Center for Life Science, Japan. Shared under
-                CC BY-SA.
+                , based on BodyParts3D by the Database Center for Life Science, Japan, and from the
+                Human Reference Atlas of the HuBMAP Consortium. Shared under CC BY-SA.
               </li>
               <li>Latin names from Terminologia Anatomica (TA2), as compiled by Z-Anatomy.</li>
               <li>
+                Texts from Wikipedia and Simple English Wikipedia, word for word, each with its
+                source, licence and date.
+              </li>
+              <li>
                 Every source, library and font is listed with its licence in the{' '}
-                <a href={CREDITS} className={externalLink}>
-                  app credits
-                </a>{' '}
-                and the{' '}
-                <a href={DATA_CREDITS} className={externalLink}>
-                  model credits
+                <a href="/credits" className={externalLink}>
+                  credits
                 </a>
                 .
               </li>
@@ -191,20 +234,7 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-small text-text-muted sm:px-6 md:flex-row md:items-center md:justify-between">
-          <p>
-            For education only. Not medical advice, and no substitute for a qualified health
-            professional.
-          </p>
-          <p>
-            Code MIT · Models and data CC BY-SA 4.0 ·{' '}
-            <a href={REPOSITORY} className={externalLink}>
-              GitHub
-            </a>
-          </p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   )
 }

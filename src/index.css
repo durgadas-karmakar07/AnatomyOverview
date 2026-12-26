@@ -121,9 +121,9 @@
     --color-text-body: #3a4048;
     --color-text-muted: #5f6873;
     --color-text-dim: #8a929c;
-    --color-accent: #0b7a6f;
+    --color-accent: #0a7066;
     --color-accent-ink: #ffffff;
-    --color-accent-soft: rgb(11 122 111 / 0.1);
+    --color-accent-soft: rgb(10 112 102 / 0.1);
 
     --color-success: #1a7f4b;
     --color-warning: #8a5f00;
@@ -159,7 +159,9 @@
       0 0 0 6px var(--color-accent-soft);
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  /* Less motion: chosen in the settings of the site or of the device. */
+  [data-motion='less'] {
+    &,
     *,
     *::before,
     *::after {
@@ -194,6 +196,13 @@
   }
 }
 
+/* A thin line that fills up while a step is read. */
+@keyframes fill-up {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 /* Floating items: toolbar, view controls, breadcrumb, animation player */
 @utility glass {
   background-color: var(--glass-bg);
@@ -218,4 +227,104 @@
     background-size: 24px 24px;
     mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
   }
+}
+
+/* The skin tone slider: its track shows the tones, its thumb the chosen one. */
+@utility tone-slider {
+  appearance: none;
+  background: transparent;
+
+  &::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--track);
+  }
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -5px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: var(--thumb);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+  }
+
+  &::-moz-range-track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--track);
+  }
+
+  &::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: var(--thumb);
+  }
+}
+
+/* Behind a picture without a background, as in drawing programs. */
+@utility clear-paper {
+  background: repeating-conic-gradient(#e4e6ea 0% 25%, #ffffff 0% 50%) 0 0 / 20px 20px;
+}
+
+/* The study sheet is only on paper; while there is one, nothing else is printed. */
+.study-sheet {
+  display: none;
+}
+
+@page {
+  size: A4;
+  margin: 13mm 15mm 17mm;
+
+  @bottom-left {
+    content: 'AnatomyOverview. For education only, not medical advice.';
+    color: #5f6873;
+    font-size: 7.5pt;
+  }
+
+  @bottom-right {
+    content: counter(page) ' / ' counter(pages);
+    color: #5f6873;
+    font-size: 7.5pt;
+  }
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+  }
+
+  body {
+    background: none;
+  }
+
+  body:has(> .study-sheet) > :not(.study-sheet) {
+    display: none;
+  }
+
+  .study-sheet {
+    display: block;
+    print-color-adjust: exact;
+  }
+}
+
+/* The size of the labels in the 3D view, from the settings. */
+[data-labels='small'] .label-pill {
+  max-width: 150px;
+  font-size: 11px;
+}
+
+[data-labels='large'] .label-pill {
+  max-width: 240px;
+  font-size: 15.5px;
+}
+
+[data-labels='large'] .label-pill button {
+  line-height: 1.3;
 }

@@ -5,12 +5,17 @@ import { GizmoHelper, GizmoViewcube } from '@react-three/drei'
 import { EffectComposer, Outline } from '@react-three/postprocessing'
 import { DirectionalLight, PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { lessMotion } from '../lib/settings.js'
 import { useMediaQuery } from '../lib/useMediaQuery.js'
 import Body from './Body.jsx'
 import CameraRig from './CameraRig.jsx'
+import DiseaseScene from './DiseaseScene.jsx'
+import MotionScene from './MotionScene.jsx'
+import LabelRig from './LabelRig.jsx'
 import { layerOpacity } from './layers.js'
 import { partMeshes } from './models.js'
 import { pixelRatioRange } from './quality.js'
+import { stage } from './stage.js'
 import { useViewer } from './store.js'
 import { partTest } from './visibility.js'
 
@@ -56,7 +61,7 @@ function Lights() {
     const key = new DirectionalLight('#fff3e3', 1.95)
     key.position.set(-1.4, 1.6, 0.6)
     key.target.position.set(0, 0, -3)
-    const rim = new DirectionalLight('#a9c6ff', 1.6)
+    const rim = new DirectionalLight('#d3deee', 1.15)
     rim.position.set(2.6, 1.4, -6)
     rim.target.position.set(0, 0, -3)
     camera.add(key, key.target, rim, rim.target)
@@ -105,6 +110,18 @@ function FrameGuard({ min, max, slowFps, fastFps }) {
   return null
 }
 
+/** Lends the running view to the diagram, which draws its picture with it. */
+function StageHandle() {
+  const get = useThree((state) => state.get)
+  useEffect(() => {
+    stage.get = get
+    return () => {
+      stage.get = null
+    }
+  }, [get])
+  return null
+}
+
 function ViewCube({ compact, renderPriority }) {
   const onClick = (event) => {
     event.stopPropagation()
@@ -137,8 +154,6 @@ function ViewCube({ compact, renderPriority }) {
 
 const NO_MESHES = []
 
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
 /** Thin white outline at 40% on hover, accent outline with one soft pulse on select. */
 function Outlines({ active }) {
   const parts = useViewer((state) => state.parts)
@@ -147,6 +162,7 @@ function Outlines({ active }) {
   const selectedId = useViewer((state) => state.selectedId)
   const layers = useViewer((state) => state.layers)
   const peel = useViewer((state) => state.peel)
+  const peelStyle = useViewer((state) => state.peelStyle)
   const side = useViewer((state) => state.side)
   const hidden = useViewer((state) => state.hidden)
   const focus = useViewer((state) => state.focus)
@@ -163,22 +179,22 @@ function Outlines({ active }) {
     const meshesOf = (id) => {
       const part = parts.get(id)
       if (!part || !allowed(id, part.side)) return NO_MESHES
-      if (layerOpacity(layers[part.layer], peel) < 0.002) return NO_MESHES
+      if (layerOpacity(layers[part.layer], peel, peelStyle) < 0.002) return NO_MESHES
       return partMeshes(part)
     }
     const chosen = selectedIds.flatMap(meshesOf)
     const pointed = hoveredId && !selectedIds.includes(hoveredId) ? meshesOf(hoveredId) : NO_MESHES
     return [chosen.length ? chosen : NO_MESHES, pointed]
-  }, [parts, selectedIds, hoveredId, layers, peel, side, hidden, focus])
+  }, [parts, selectedIds, hoveredId, layers, peel, peelStyle, side, hidden, focus])
 
   useEffect(() => {
     if (!selectedId) return
-    pulseStart.current = reducedMotion() ? -1 : performance.now()
+    pulseStart.current = lessMotion() ? -1 : performance.now()
     invalidate()
   }, [selectedId, invalidate])
 
   useEffect(() => {
-    hoverStart.current = reducedMotion() ? -1 : performance.now()
+    hoverStart.current = lessMotion() ? -1 : performance.now()
     invalidate()
   }, [hoveredId, invalidate])
 
@@ -248,7 +264,11 @@ export default function Viewer() {
       <Reflections />
       <Lights />
       <Body />
+      <DiseaseScene />
+      <MotionScene />
+      <LabelRig />
       <CameraRig />
+      <StageHandle />
       <FrameGuard
         min={minDpr}
         max={maxDpr}

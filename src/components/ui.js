@@ -11,6 +11,10 @@ export const textButton =
 export const primaryButton =
   'inline-flex h-11 items-center gap-2 rounded-control bg-accent px-4 text-ui font-medium text-accent-ink transition-[filter,transform] duration-(--duration-fast) ease-standard hover:brightness-108 active:scale-[0.97]'
 
+/** For what can't be undone. */
+export const dangerButton =
+  'inline-flex h-11 items-center gap-2 rounded-control border border-danger px-3 text-ui text-danger transition-[background-color,transform] duration-(--duration-fast) ease-standard hover:bg-danger/10 active:scale-[0.97] md:h-9'
+
 /** One option of a segmented switch; aria-pressed marks the chosen one. */
 export const segment =
   'h-11 flex-1 rounded-[8px] px-3 text-ui text-text-muted transition-[background-color,color] duration-(--duration-base) ease-standard hover:text-text aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-8'

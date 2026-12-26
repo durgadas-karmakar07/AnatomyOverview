@@ -14,6 +14,7 @@ import {
   IconStack2,
   IconVirus,
 } from '@tabler/icons-react'
+import { HAS_ACCOUNTS } from '../account/config.js'
 import { SiteFooter, SiteHeader } from '../components/SiteFrame.jsx'
 import { primaryButton, textButton } from '../components/ui.js'
 import { EXPLORE_PATH, STUDY_PATH } from '../lib/pages.js'
@@ -67,7 +68,9 @@ const FEATURES = [
   {
     icon: IconNote,
     title: 'Notes and study sets',
-    text: 'Save parts and views, write notes and collect sets for an exam. They stay in your browser.',
+    text: `Save parts and views, write notes and collect sets for an exam. ${
+      HAS_ACCOUNTS ? 'Sign in if you want them on all your devices.' : 'They stay in your browser.'
+    }`,
   },
   {
     icon: IconPhotoDown,

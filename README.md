@@ -4,7 +4,7 @@ A free 3D atlas and study website of the human body, a man and a woman, that run
 
 ![The organs of the chest and abdomen in the AnatomyOverview atlas, each in its own colour, with the liver selected and its Latin name in the details panel](screenshots/desktop-organs.webp)
 
-> **Status:** the two bodies, the sourced texts, the diseases in 3D and the study tools are ready to use, also offline. Signing in to carry notes from one device to another is prepared but not built yet; see [Roadmap](#roadmap).
+> **Status:** the two bodies, the sourced texts, the diseases in 3D and the study tools are ready to use, also offline. Signing in with Google is optional and keeps the library the same on every device. What comes next is in the [Roadmap](#roadmap).
 
 ## Contents
 
@@ -85,6 +85,7 @@ The address bar always holds the current view: body, camera, camera style, layer
 - **Quizzes:** ten questions on bones, muscles, organs, the brain, vessels, nerves or joints. _Find it_ asks you to click a part in the 3D view, _Name it_ lights one up and offers four names. At the MBBS depth the questions use the Latin names. The result lists what to look at again.
 - **Flashcards:** for every quiz topic, for your saved parts and for your own study sets. A name you knew comes back after a day, then after longer and longer breaks; one you did not know comes back in the same round.
 - **My library** (`/library`): saved parts, notes with simple formatting, saved views and study sets. Everything stays in the browser, without an account, and can be downloaded as a file, loaded on another device or deleted.
+- **Your account** (optional): sign in with Google, and the library, the progress and the flashcards are the same on every device. Changes made without a connection are sent later. If two devices changed different things, both changes stay. The account can be deleted at any time, with everything in it.
 
 ### Diagrams and study sheets
 
@@ -215,15 +216,18 @@ Browser
  ├── anatomyoverview.netlify.app                 the app: HTML, JavaScript, CSS, fonts
  │     (this repository, built by Netlify from the release branch)
  │
- └── durgadas-karmakar07.github.io/AnatomyOverview-data/
-       (AnatomyOverview-data repository, served by GitHub Pages)
-       ├── structures.json                       index of every part and group of the man
-       ├── models/<system>-desktop.glb           his nine body systems, each in a detailed
-       │   models/<system>-phone.glb             and a lighter phone version
-       ├── woman/structures.json, woman/models/  the same for the woman
-       ├── content/<Wikidata id>.json            sourced text and facts for a structure
-       ├── diseases/<Wikidata id>.json           sourced text and 3D demo of a disease
-       └── plates/man, plates/woman              pictures of the study cards, rendered by the app
+ ├── durgadas-karmakar07.github.io/AnatomyOverview-data/
+ │     (AnatomyOverview-data repository, served by GitHub Pages)
+ │     ├── structures.json                       index of every part and group of the man
+ │     ├── models/<system>-desktop.glb           his nine body systems, each in a detailed
+ │     │   models/<system>-phone.glb             and a lighter phone version
+ │     ├── woman/structures.json, woman/models/  the same for the woman
+ │     ├── content/<Wikidata id>.json            sourced text and facts for a structure
+ │     ├── diseases/<Wikidata id>.json           sourced text and 3D demo of a disease
+ │     └── plates/man, plates/woman              pictures of the study cards, rendered by the app
+ │
+ └── Firebase (Google)                           only for those who sign in: the Google sign-in
+                                                 and the library of each account (Firestore)
 ```
 
 - **The app** (this repository, MIT) is a React single-page app. Netlify serves `index.html` for every path, and `src/main.jsx` picks the page. Each page and the 3D code load as separate chunks, so the first visit stays small. A view link made for `/` (`/#v=1&…`) moves to `/explore` on its own.
@@ -232,9 +236,10 @@ Browser
 - **State** lives in one Zustand store (`src/viewer/store.js`): layers, selection, hidden parts, isolate or ghost, history for undo and redo. The view link is read and written by `src/viewer/link.js` and `src/lib/useLinkSync.js`.
 - **Activities:** lessons, quizzes, flashcards, animations and diagrams are small modules in `src/activities/` that open inside the atlas and load on first use. Each one has a place in the link (`do=tour.blood.3`).
 - **Animations** move the parts of the models themselves: `src/motion/` works out joints, heart walls, ribs and the flow of the blood for every moment.
-- **What a visitor saves** (parts, notes, views, study sets, progress, flashcards, settings) stays in the browser's own storage. The app has no account, no cookies, no analytics and no server of its own.
+- **What a visitor saves** (parts, notes, views, study sets, progress, flashcards, settings) stays in the browser's own storage. The app sets no cookies and has no analytics and no server of its own.
+- **Accounts:** `src/account/` signs in with Google and keeps the browser's library and the account the same. Each note, view and study set is one Firestore document under `users/<id>`; a version number says whether there is anything new, so most visits read a single document. Every page works from the browser's own storage, and the Firebase code (one separate chunk) only loads for those who sign in.
 - **Offline:** `public/sw.js` keeps the app's files and every model, text and picture that was opened. Nothing is saved in advance, so a first visit stays small.
-- **Security:** `netlify.toml` sets a strict Content Security Policy that only allows the app itself and the data site. `'wasm-unsafe-eval'` lets the WebAssembly model decoder start; it does not allow JavaScript `eval`. Everything that comes from a link, a loaded file or the browser's storage is checked before it is used. `firestore.rules` holds the access rules for later accounts and is not in use yet.
+- **Security:** `netlify.toml` sets a strict Content Security Policy that only allows the app itself, the data site and the few addresses of Google that signing in needs. `'wasm-unsafe-eval'` lets the WebAssembly model decoder start; it does not allow JavaScript `eval`. Everything that comes from a link, a loaded file, an account or the browser's storage is checked before it is used. `firestore.rules` lets each user read and change only their own documents, with fixed fields and sizes; it counts once it is published in the Firebase console.
 
 ## Tech stack
 
@@ -284,7 +289,7 @@ npm run preview
 
 Then open http://localhost:4173. The offline part of the app only runs in this build, not in the development server.
 
-`.env.example` lists the environment variables. None is needed: `VITE_DATA_URL` points the app at a local copy of the data, and the ones for Firebase wait for the sign-in.
+`.env.example` lists the environment variables. None is needed: `VITE_DATA_URL` points the app at a local copy of the data, and the four `VITE_FIREBASE_…` values switch on the sign-in. To try it with a Firebase project of your own, turn on Google under Authentication, create a Firestore database, publish `firestore.rules` there, and copy the four values from the project settings into `.env.local`. For a published site, also add its address to the authorised domains, and put your project's address into `frame-src` in `netlify.toml`.
 
 ## Scripts
 
@@ -303,7 +308,7 @@ Then open http://localhost:4173. The offline part of the app only runs in this b
 
 ## Tests and checks
 
-The unit tests in `tests/` cover the view link format, the viewer store (selection, visibility, undo and redo), search, layers, colours and labels, lessons, quizzes and flashcards, the library, diagrams with their PDF, the study sheet, animations, diseases, offline use, the page shells, and the pipeline scripts that build and validate the data.
+The unit tests in `tests/` cover the view link format, the viewer store (selection, visibility, undo and redo), search, layers, colours and labels, lessons, quizzes and flashcards, the library, accounts and their sync between several devices, diagrams with their PDF, the study sheet, animations, diseases, offline use, the page shells, and the pipeline scripts that build and validate the data.
 
 Before every commit, all of these must pass:
 
@@ -334,6 +339,7 @@ AnatomyOverview/
 │   ├── activities/        what opens inside the atlas: tour/, quiz/, cards/, motion/, diagram/
 │   ├── study/             journeys, study cards, quiz topics and questions, progress
 │   ├── library/           saved parts, notes, views, study sets and flashcards
+│   ├── account/           Google sign-in, the library in an account, sync between devices
 │   ├── motion/            how the parts move in the animations
 │   ├── diagram/           picture, labels, page layout, PNG and PDF, study sheet
 │   ├── lib/               pages, settings, offline use, view link sync
@@ -347,7 +353,7 @@ AnatomyOverview/
 ├── tests/                 Vitest unit tests
 ├── screenshots/           images used in this README
 ├── netlify.toml           build settings, security headers and caching
-├── firestore.rules        access rules for later accounts, not in use yet
+├── firestore.rules        who may read and change what in the accounts
 ├── .env.example           environment variables, all of them optional
 ├── CREDITS.md             every library, font, model and data source
 └── LICENSE                MIT
@@ -470,12 +476,11 @@ node pipeline/plates/screens.js --app http://localhost:5173
 
 ## Roadmap
 
-Ready: both bodies, sourced texts, diseases in 3D, guided journeys, animations, quizzes, flashcards, the library in the browser, diagrams with PNG and PDF, study sheets and offline use.
+Ready: both bodies, sourced texts, diseases in 3D, guided journeys, animations, quizzes, flashcards, the library in the browser, the optional sign-in with Google, diagrams with PNG and PDF, study sheets and offline use.
 
-Planned, in this order:
+Planned:
 
-1. **Accounts:** an optional sign-in with Google that keeps the library the same on every device. The access rules are written (`firestore.rules`); everything will go on working without an account.
-2. **More sources:** more text and pictures from openly licensed sources, and parts the models still lack, such as the middle and inner ear.
+- **More sources:** more text and pictures from openly licensed sources, and parts the models still lack, such as the middle and inner ear.
 
 ## Feedback
 

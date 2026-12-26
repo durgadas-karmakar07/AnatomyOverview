@@ -1,5 +1,5 @@
-// Security rules of Cloud Firestore for accounts. The app has no accounts yet: these rules are
-// published in the Firebase console before the first sign-in is possible.
+// Security rules of Cloud Firestore for accounts (src/account/). A change here only counts once
+// it is published in the Firebase console, under Firestore Database, Rules.
 //
 // Everything lies under users/{uid}, and only that signed-in user can read or change it. Fields
 // and sizes are the ones of src/library/library.js and src/study/progress.js. Whatever is not
@@ -41,6 +41,16 @@ service cloud.firestore {
         return value is map && value.size() <= most;
       }
 
+      // The number of the last change. Every change raises it by one: two devices never write
+      // over each other, and reading it is enough to know whether there is anything new.
+      allow get, delete: if isOwner();
+      allow create: if isOwner()
+        && hasFields(['version'])
+        && request.resource.data.version == 1;
+      allow update: if isOwner()
+        && hasFields(['version'])
+        && request.resource.data.version == resource.data.version + 1;
+
       // A note about one part.
       match /notes/{part} {
         allow read, delete: if isOwner();
@@ -73,13 +83,20 @@ service cloud.firestore {
           && isList(request.resource.data.parts, 500);
       }
 
-      // One document each, so that opening the site costs few reads: the saved parts and the
-      // parts seen last, the boxes of the flashcards, and the progress in lessons and quizzes.
+      // One document each, so that opening the site costs few reads: the saved parts, the parts
+      // seen last, the boxes of the flashcards, the progress in lessons and quizzes, and the
+      // settings that go along to other devices.
       match /state/marks {
         allow read, delete: if isOwner();
         allow create, update: if isOwner()
-          && hasFields(['marks', 'recent'])
-          && isList(request.resource.data.marks, 1000)
+          && hasFields(['marks'])
+          && isList(request.resource.data.marks, 1000);
+      }
+
+      match /state/recent {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && hasFields(['recent'])
           && isList(request.resource.data.recent, 24);
       }
 
@@ -96,6 +113,14 @@ service cloud.firestore {
           && hasFields(['lessons', 'quizzes'])
           && isMap(request.resource.data.lessons, 200)
           && isMap(request.resource.data.quizzes, 200);
+      }
+
+      match /state/settings {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && hasFields(['theme', 'studyMode'])
+          && request.resource.data.theme in ['dark', 'light', 'system']
+          && request.resource.data.studyMode in ['basic', 'mbbs'];
       }
     }
   }

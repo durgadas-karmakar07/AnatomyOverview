@@ -50,6 +50,17 @@ describe('Reading a saved library', () => {
     }
   })
 
+  it('cuts long texts, but never through the middle of an emoji', () => {
+    const notes = {
+      heart: { text: `${'a'.repeat(3999)}🫀`, at: 1 },
+      lung: { text: '🫁 two', at: 1 },
+    }
+    const library = readLibrary({ notes, sets: [{ id: 's', name: `${'b'.repeat(79)}🫀` }] })
+    expect(library.notes.heart.text).toBe('a'.repeat(3999))
+    expect(library.notes.lung.text).toBe('🫁 two')
+    expect(library.sets[0].name).toBe('b'.repeat(79))
+  })
+
   it('joins two libraries without losing anything', () => {
     const mine = readLibrary({
       marks: ['heart'],

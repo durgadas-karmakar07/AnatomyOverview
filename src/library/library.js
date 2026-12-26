@@ -1,7 +1,7 @@
 // What someone keeps while studying: saved parts, notes, saved views, study sets, the parts seen
-// last and the state of the flashcards. It stays in this browser; the Library page writes it to
-// a file and reads it back. Everything here is plain data, read with care, so that a broken or
-// foreign file never stops the app.
+// last and the state of the flashcards. It lies in this browser and, for people who sign in, in
+// their account; the Library page writes it to a file and reads it back. Everything here is
+// plain data, read with care, so that a broken or foreign file never stops the app.
 
 export const LIBRARY_KEY = 'ao.library'
 export const MOST_NOTE = 4000
@@ -24,9 +24,11 @@ const list = (value) => (Array.isArray(value) ? value : [])
 const entries = (value) => (value && typeof value === 'object' ? Object.entries(value) : [])
 const time = (value) => (Number.isFinite(value) && value > 0 ? value : 0)
 const idsIn = (value, most) => [...new Set(list(value).filter(isId))].slice(0, most)
+/** The beginning of a text. Half an emoji, as at a cut, is left out: no server takes it. */
+const cut = (text, most) => text.slice(0, most).replace(/\p{Cs}/gu, '')
 
 export const cleanName = (text, fallback) =>
-  (typeof text === 'string' ? text : '').replace(/\s+/g, ' ').trim().slice(0, MOST_NAME) || fallback
+  cut((typeof text === 'string' ? text : '').replace(/\s+/g, ' ').trim(), MOST_NAME) || fallback
 
 /** The parts of a saved library that make sense. */
 export function readLibrary(saved) {
@@ -36,7 +38,7 @@ export function readLibrary(saved) {
       entries(saved?.notes)
         .filter(([id, note]) => isId(id) && typeof note?.text === 'string' && note.text.trim())
         .slice(0, MOST.notes)
-        .map(([id, { text, at }]) => [id, { text: text.slice(0, MOST_NOTE), at: time(at) }]),
+        .map(([id, { text, at }]) => [id, { text: cut(text, MOST_NOTE), at: time(at) }]),
     ),
     scenes: list(saved?.scenes)
       .filter((scene) => isId(scene?.id) && isView(scene.view))
@@ -65,10 +67,16 @@ export function readLibrary(saved) {
   }
 }
 
-/** Two libraries as one: nothing is lost, and of two versions of a note the newer one stays. */
+/**
+ * Two libraries as one: nothing is lost. Of two versions of a note the newer one stays, and a
+ * set that is in both has the parts of both.
+ */
 export function mergeLibraries(mine, other) {
-  const both = (key) => [
-    ...mine[key],
+  const both = (key, join = (own) => own) => [
+    ...mine[key].map((own) => {
+      const twin = other[key].find(({ id }) => id === own.id)
+      return twin ? join(own, twin) : own
+    }),
     ...other[key].filter(({ id }) => !mine[key].some((each) => each.id === id)),
   ]
   const newer = (key, stamp) => {
@@ -82,7 +90,7 @@ export function mergeLibraries(mine, other) {
     marks: [...mine.marks, ...other.marks],
     notes: newer('notes', 'at'),
     scenes: both('scenes'),
-    sets: both('sets'),
+    sets: both('sets', (own, twin) => ({ ...own, parts: [...own.parts, ...twin.parts] })),
     recent: [...mine.recent, ...other.recent],
     cards: newer('cards', 'due'),
   })

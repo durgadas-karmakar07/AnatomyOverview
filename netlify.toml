@@ -10,21 +10,29 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# A build file of an older version that is gone is an error, not the page of the app.
+[[redirects]]
+  from = "/assets/*"
+  to = "/index.html"
+  status = 404
+
 # Client-side routes fall back to the app.
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
 
-# Security headers. connect-src allows the data repository on GitHub Pages.
+# Security headers. connect-src and img-src allow the data repository on GitHub Pages: models,
+# texts and the pictures of the study cards.
 # 'wasm-unsafe-eval' lets the model decoder (meshoptimizer, WebAssembly) start; it allows
 # WebAssembly only, not JavaScript eval.
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://durgadas-karmakar07.github.io; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https://durgadas-karmakar07.github.io; font-src 'self' data:; connect-src 'self' https://durgadas-karmakar07.github.io; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
     Strict-Transport-Security = "max-age=31536000"
@@ -34,3 +42,9 @@
   for = "/assets/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# The offline worker is asked for again on every visit, so a new version starts at once.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

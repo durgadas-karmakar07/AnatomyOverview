@@ -1,7 +1,7 @@
 // Adds Latin names from Terminologia Anatomica (TA2) to structures.json.
 // The terms come from the TA2.csv file of the Z-Anatomy repository, matched on the English
 // name. Names are only cleaned in ways that keep their meaning (outer brackets, "*", a
-// trailing quote or full stop); a name with a qualifier such as "(origin)" gets no Latin
+// trailing quote or full stop, slips of the pen); a name with a qualifier such as "(origin)" gets no Latin
 // name, because the Latin term of the muscle is not the name of its attachment area.
 //
 // Usage: node pipeline/models/latin.js --ta2 <TA2.csv> --data <AnatomyOverview-data>
@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { formatIndex } from './structures.js'
+import { formatIndex, shownName } from './structures.js'
 
 export const TA2_SOURCE = {
   name: 'Terminologia Anatomica, 2nd edition (TA2), FIPAT; compiled in TA2.csv by Z-Anatomy',
@@ -28,6 +28,35 @@ export function cleanName(name) {
     .trim()
 }
 
+/** Slips of the pen in TA2.csv, put right after its other entries. */
+const MISSPELT = [
+  [/\bmetarcapi\b/, 'metacarpi'],
+  [/^Articultiones\b/, 'Articulationes'],
+  [/\biymphoidei visc.rales\b/, 'lymphoidei viscerales'],
+  [/^Muculi\b/, 'Musculi'],
+  [/\bpecoralis\b/, 'pectoralis'],
+  [/\bquatum\b/, 'quartum'],
+  [/\bscundum\b/, 'secundum'],
+  [/\bsuperfciales\b/, 'superficiales'],
+  [/\bsuprioris\b/, 'superioris'],
+  [/^Trucus\b/, 'Truncus'],
+  [/\bRamus superficial\b/, 'Ramus superficialis'],
+  [/^Compartimentum mediale muscle$/, 'Compartimentum mediale femoris'],
+  [/^Arteria thyreoidea inferior arteria\b/, 'Arteria'],
+  [/\(part thoracica\)/, '(pars thoracica)'],
+  [/\(pedites\)/, '(pedis)'],
+  [/\(bvi\)$/, ' (BVI)'],
+  [/^(Ligamentum meniscotibiale (?:anteri|posteri))or\b/, '$1us'],
+  [/\(Meniscus (later|medi)al\)/, '(Meniscus $1alis)'],
+]
+
+/** A Latin term without slips, and without the brackets around what not every body has. */
+export const spelt = (latin) =>
+  MISSPELT.reduce((text, [wrong, right]) => text.replace(wrong, right), latin).replace(
+    /^\(([^()]+)\)$/,
+    '$1',
+  )
+
 /** Reads TA2.csv (one quoted line per term, fields split by ";") into English -> terms. */
 export function parseTa2(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
@@ -42,10 +71,13 @@ export function parseTa2(text) {
       continue
     }
     const [id, english, latin] = fields
-    const key = normalise(english ?? '')
-    if (!key || !latin?.trim()) continue
-    if (!terms.has(key)) terms.set(key, [])
-    terms.get(key).push({ id: id.trim(), latin: latin.trim() })
+    if (!english?.trim() || !latin?.trim()) continue
+    // A name is also found the way it is shown: without brackets, and spelt out.
+    const names = [english, cleanName(english.trim()), shownName(english.trim())]
+    for (const key of new Set(names.map(normalise))) {
+      if (!terms.has(key)) terms.set(key, [])
+      terms.get(key).push({ id: id.trim(), latin: spelt(latin.trim()) })
+    }
   }
   if (header?.[1] !== 'English' || header?.[2] !== 'Latin') {
     throw new Error(`TA2.csv: unexpected columns ${header?.join(', ')}`)
@@ -68,10 +100,11 @@ export function findTerm(name, terms) {
 export function addLatin(index, terms, source) {
   const missing = new Set()
   const structures = index.structures.map((structure) => {
-    const { latin: _latin, ta2: _ta2, ...rest } = structure
-    const term = findTerm(structure.name, terms)
+    const { latin: _latin, ta2: _ta2, ...others } = structure
+    const rest = { ...others, name: shownName(structure.name) }
+    const term = findTerm(rest.name, terms)
     if (!term) {
-      missing.add(structure.name)
+      missing.add(rest.name)
       return rest
     }
     return { ...rest, latin: term.latin, ta2: term.id }

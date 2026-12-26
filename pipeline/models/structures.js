@@ -54,6 +54,29 @@ export function parseObjectName(objectName, system) {
   return { name: clean(objectName), side: null }
 }
 
+/** Names of the source model that are short forms or notes to its editors, spelt out. */
+const SPELT_OUT = new Map([
+  ["Inferior vein of left ventricle (//Posterior '')", 'Inferior vein of left ventricle'],
+  [
+    'Tendon sheath - abd. pollicis longus - ext. pollicis brevis',
+    'Tendon sheath of abductor pollicis longus and extensor pollicis brevis',
+  ],
+  ['Nervous system & Sense organs', 'Nervous system and sense organs'],
+  ['Middle cerebral artery (M3 segment)', 'Middle cerebral artery (M3-segment)'],
+  [
+    'Insular branches of middle cerebral artery (M2-segment)',
+    'Insular branches of middle cerebral artery (M2)',
+  ],
+])
+
+/**
+ * The name to show: without brackets around all of it, which mark what not every body has, and
+ * without a full stop or the mark of a second piece ("Central canal'"). Ids are made from the
+ * names of the source model and stay as they are.
+ */
+export const shownName = (name) =>
+  (SPELT_OUT.get(name) ?? name).replace(/^\(([^()]+)\)/, '$1').replace(/['.]$/, '')
+
 /** Name of a group label object: "Urinary system.g" -> "Urinary system". */
 export function groupName(objectName) {
   return objectName.replace(/\.g$/, '').replace(/\.$/, '').replace(/\s+/g, ' ').trim()
@@ -162,7 +185,7 @@ export function buildStructures(objects, exported) {
       const id = uniqueId(slugify(side ? `${name} ${side}` : name))
       parts.set(node, {
         id,
-        name,
+        name: shownName(name),
         kind: guessKind(system.id, name, object.type),
         system: system.id,
         regions: regionsOf(object.collections),
@@ -202,7 +225,7 @@ export function buildStructures(objects, exported) {
     const name = groupName(object.name)
     const entry = {
       id: uniqueId(slugify(name)),
-      name,
+      name: shownName(name),
       system: systemOf(object),
       parent: null,
       children: [],

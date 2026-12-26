@@ -22,13 +22,14 @@ AnatomyOverview is built on the work of many people. Every library, font, model 
 
 ## Development tools
 
-| Tool                                                                                                      | Use               | Licence          |
-| --------------------------------------------------------------------------------------------------------- | ----------------- | ---------------- |
-| [ESLint](https://eslint.org), @eslint/js, globals, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Linting           | MIT              |
-| [Prettier](https://prettier.io)                                                                           | Formatting        | MIT              |
-| [Vitest](https://vitest.dev)                                                                              | Unit tests        | MIT              |
-| [glTF Transform](https://gltf-transform.dev) (@gltf-transform/cli)                                        | Model compression | MIT              |
-| [Blender](https://www.blender.org) (not bundled; runs the export scripts)                                 | Model export      | GPL-3.0-or-later |
+| Tool                                                                                                      | Use                                | Licence          |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------- | ---------------- |
+| [ESLint](https://eslint.org), @eslint/js, globals, eslint-plugin-react-hooks, eslint-plugin-react-refresh | Linting                            | MIT              |
+| [Prettier](https://prettier.io)                                                                           | Formatting                         | MIT              |
+| [Vitest](https://vitest.dev)                                                                              | Unit tests                         | MIT              |
+| [glTF Transform](https://gltf-transform.dev) (@gltf-transform/cli, core, extensions and functions)        | Reading and writing models         | MIT              |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer)                                                    | Simplifying and compressing models | MIT              |
+| [Blender](https://www.blender.org) (not bundled; ran the scripts of the first export)                     | First export of the man's models   | GPL-3.0-or-later |
 
 ## Fonts
 
@@ -43,6 +44,6 @@ Self-hosted through [Fontsource](https://fontsource.org).
 
 Models and text are served from [AnatomyOverview-data](https://github.com/durgadas-karmakar07/AnatomyOverview-data). Their sources and licences are listed in that repository's CREDITS.md.
 
-## Screenshots
+## Screenshots and pictures
 
-The images in `screenshots/` are rendered from the app's own 3D view. They show the models of [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) (CC BY-SA 4.0), based on [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html) (CC BY-SA 2.1 Japan), and are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The images in `screenshots/`, the picture for shared links (`public/preview.jpg`), the pictures of the study cards and the diagrams the app makes are rendered from its own 3D view. They show the models of [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy) (CC BY-SA 4.0), based on [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html) (CC BY-SA 2.1 Japan), and of the [Human Reference Atlas](https://humanatlas.io/3d-reference-library) (CC BY 4.0), and are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

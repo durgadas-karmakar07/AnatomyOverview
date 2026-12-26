@@ -20,6 +20,8 @@ AnatomyOverview is built on the work of many people. Every library, font, model 
 | [Tabler Icons](https://tabler.io/icons) (@tabler/icons-react)                              | Icons                             | MIT       |
 | [MiniSearch](https://github.com/lucaong/minisearch)                                        | Typo-tolerant search              | MIT       |
 
+Signing in uses the [Firebase JavaScript SDK](https://github.com/firebase/firebase-js-sdk) (Apache-2.0), which brings along [idb](https://github.com/jakearchibald/idb) (ISC). The coloured "G" on the sign-in button is a trademark of Google LLC, used as its [branding guidelines](https://developers.google.com/identity/branding-guidelines) ask.
+
 ## Development tools
 
 | Tool                                                                                                      | Use                                | Licence          |

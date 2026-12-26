@@ -1,0 +1,102 @@
+// Security rules of Cloud Firestore for accounts. The app has no accounts yet: these rules are
+// published in the Firebase console before the first sign-in is possible.
+//
+// Everything lies under users/{uid}, and only that signed-in user can read or change it. Fields
+// and sizes are the ones of src/library/library.js and src/study/progress.js. Whatever is not
+// named here is closed.
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function isId(text) {
+        return text.matches('^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$');
+      }
+
+      // The new document has all of these fields and no other.
+      function hasFields(names) {
+        return request.resource.data.keys().hasAll(names)
+          && request.resource.data.keys().hasOnly(names);
+      }
+
+      function isText(value, most) {
+        return value is string && value.size() > 0 && value.size() <= most;
+      }
+
+      function isTime(value) {
+        return value is number && value >= 0;
+      }
+
+      // Rules can't look at every entry of a list or map, so only their number is limited; the
+      // app reads them with the same care as a file from outside.
+      function isList(value, most) {
+        return value is list && value.size() <= most;
+      }
+
+      function isMap(value, most) {
+        return value is map && value.size() <= most;
+      }
+
+      // A note about one part.
+      match /notes/{part} {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && isId(part)
+          && hasFields(['text', 'at'])
+          && isText(request.resource.data.text, 4000)
+          && isTime(request.resource.data.at);
+      }
+
+      // A saved view; `view` is the text after "#" of the app's own links.
+      match /scenes/{scene} {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && isId(scene)
+          && hasFields(['name', 'view', 'at'])
+          && isText(request.resource.data.name, 80)
+          && isText(request.resource.data.view, 8000)
+          && request.resource.data.view.matches('^v=[0-9](&[A-Za-z0-9_=&.,%+*-]*)?$')
+          && isTime(request.resource.data.at);
+      }
+
+      // A study set.
+      match /sets/{studySet} {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && isId(studySet)
+          && hasFields(['name', 'parts'])
+          && isText(request.resource.data.name, 80)
+          && isList(request.resource.data.parts, 500);
+      }
+
+      // One document each, so that opening the site costs few reads: the saved parts and the
+      // parts seen last, the boxes of the flashcards, and the progress in lessons and quizzes.
+      match /state/marks {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && hasFields(['marks', 'recent'])
+          && isList(request.resource.data.marks, 1000)
+          && isList(request.resource.data.recent, 24);
+      }
+
+      match /state/cards {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && hasFields(['cards'])
+          && isMap(request.resource.data.cards, 5000);
+      }
+
+      match /state/progress {
+        allow read, delete: if isOwner();
+        allow create, update: if isOwner()
+          && hasFields(['lessons', 'quizzes'])
+          && isMap(request.resource.data.lessons, 200)
+          && isMap(request.resource.data.quizzes, 200);
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-// The Library page: everything someone has saved in this browser, and the file to take it along.
+// The Library page: everything someone has saved, and the file to take it along.
 import { useRef, useState } from 'react'
 import {
   IconBookmark,
@@ -9,15 +9,18 @@ import {
   IconUpload,
   IconX,
 } from '@tabler/icons-react'
+import { HAS_ACCOUNTS } from '../account/config.js'
+import { openAccount, useAccount } from '../account/store.js'
 import Dialog from '../components/Dialog.jsx'
 import NameDialog from '../components/NameDialog.jsx'
 import { SiteFooter, SiteHeader } from '../components/SiteFrame.jsx'
 import { SIDE_LABELS, layerDot } from '../components/labels.js'
 import { iconButton, primaryButton, textButton } from '../components/ui.js'
 import { MARKS_DECK, deckOfSet } from '../library/decks.js'
+import { downloadLibrary } from '../library/file.js'
 import { isDue } from '../library/flashcards.js'
-import { readLibraryFile, writeLibraryFile } from '../library/library.js'
-import { plainLibrary, useLibrary } from '../library/store.js'
+import { readLibraryFile } from '../library/library.js'
+import { useLibrary } from '../library/store.js'
 import { useParts } from '../library/useParts.js'
 import { EXPLORE_PATH } from '../lib/pages.js'
 import { useProgress } from '../study/progress.js'
@@ -131,21 +134,10 @@ function Row({ href, name, note, onRename, onRemove, children }) {
 
 /** Download, load and delete: the library belongs to its owner. */
 function YourData() {
+  const account = useAccount((state) => state.account)
   const input = useRef(null)
   const [message, setMessage] = useState('')
   const [asking, setAsking] = useState(false)
-
-  const download = () => {
-    const { lessons, quizzes } = useProgress.getState()
-    const text = writeLibraryFile(plainLibrary(useLibrary.getState()), { lessons, quizzes })
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'anatomyoverview-library.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setMessage('Saved as anatomyoverview-library.json.')
-  }
 
   const load = async (event) => {
     const [file] = event.target.files
@@ -164,11 +156,16 @@ function YourData() {
   return (
     <Area id="data" title="Your data">
       <p className="max-w-[60ch] text-ui text-text-body">
-        Your library and your progress are kept in this browser, on this device. Download them to
-        keep a copy or to move them to another device.
+        {account
+          ? 'Your library and your progress are kept in your account and in this browser. Download them to keep a copy of your own.'
+          : 'Your library and your progress are kept in this browser, on this device. Download them to keep a copy or to move them to another device.'}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" className={textButton} onClick={download}>
+        <button
+          type="button"
+          className={textButton}
+          onClick={() => setMessage(`Saved as ${downloadLibrary()}.`)}
+        >
           <IconDownload size={18} stroke={1.5} aria-hidden="true" />
           Download
         </button>
@@ -196,7 +193,8 @@ function YourData() {
         <Dialog title="Delete everything?" onClose={() => setAsking(false)}>
           <p className="text-ui text-text-body">
             This deletes your saved parts, notes, views, study sets, flashcards and progress from
-            this browser. It cannot be undone.
+            this browser
+            {account && ', from your account and so from all your devices'}. It cannot be undone.
           </p>
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" className={textButton} onClick={() => setAsking(false)}>
@@ -221,6 +219,33 @@ function YourData() {
   )
 }
 
+/** Where all of this is, and how to have it on every device. */
+function Intro() {
+  const account = useAccount((state) => state.account)
+  if (account) {
+    return 'Your saved parts, notes, views and study sets, the same on every device where you sign in.'
+  }
+  return (
+    <>
+      Your saved parts, notes, views and study sets. No account is needed: they stay in this
+      browser.
+      {HAS_ACCOUNTS && (
+        <>
+          {' '}
+          <button
+            type="button"
+            className="rounded-badge text-accent underline-offset-4 hover:underline"
+            onClick={openAccount}
+          >
+            Sign in
+          </button>{' '}
+          to have them on all your devices.
+        </>
+      )}
+    </>
+  )
+}
+
 export default function Library() {
   const { marks, notes, scenes, sets, recent, cards } = useLibrary()
   const { toggleMark, removeScene, renameScene, addSet, renameSet, removeSet, toggleInSet } =
@@ -239,8 +264,7 @@ export default function Library() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-10 pb-16 sm:px-6">
         <h1 className="font-serif text-display-sm font-medium text-text">Library</h1>
         <p className="mt-3 max-w-[60ch] text-lead text-text-body">
-          Your saved parts, notes, views and study sets. No account is needed: they stay in this
-          browser.
+          <Intro />
         </p>
 
         <div className="mt-8 grid items-start gap-4 lg:grid-cols-2">

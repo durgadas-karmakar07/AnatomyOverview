@@ -1,6 +1,7 @@
 // What someone can keep about a part: save it, put it into study sets, write a note.
 import { useId, useState } from 'react'
 import { IconBookmark, IconBookmarkFilled, IconCards, IconNote } from '@tabler/icons-react'
+import { useAccount } from '../account/store.js'
 import { MOST_NOTE } from '../library/library.js'
 import { useLibrary } from '../library/store.js'
 import SetDialog from './SetDialog.jsx'
@@ -14,6 +15,7 @@ export default function PartTools({ part }) {
   const inSet = useLibrary((state) => state.sets.some(({ parts }) => parts.includes(id)))
   const note = useLibrary((state) => state.notes[id]?.text)
   const full = useLibrary((state) => state.full)
+  const signedIn = useAccount((state) => state.account !== null)
   const { toggleMark, setNote } = useLibrary.getState()
   const [writing, setWriting] = useState(false)
   const [sets, setSets] = useState(false)
@@ -72,7 +74,9 @@ export default function PartTools({ part }) {
           <p className="text-micro text-text-muted">
             {full
               ? 'Your browser has no room left, so the last change is not saved.'
-              : 'Kept in this browser only.'}
+              : signedIn
+                ? 'Kept in this browser and in your account.'
+                : 'Kept in this browser only.'}
           </p>
         </div>
       )}

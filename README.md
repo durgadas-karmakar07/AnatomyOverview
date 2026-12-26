@@ -253,6 +253,7 @@ Browser
 | State             | [Zustand](https://github.com/pmndrs/zustand)                                                                                                 |
 | Search            | [MiniSearch](https://github.com/lucaong/minisearch), loaded the first time search opens                                                      |
 | Icons and fonts   | [Tabler Icons](https://tabler.io/icons); Inter and Newsreader, self-hosted through Fontsource                                                |
+| Accounts          | [Firebase](https://firebase.google.com): sign-in with Google and the Firestore database, loaded only for those who sign in                   |
 | Export            | PNG through a canvas; the A4 PDF through a small writer of its own (`src/diagram/pdf.js`)                                                    |
 | Quality           | ESLint, Prettier, Vitest                                                                                                                     |
 | Model pipeline    | Node scripts with [glTF Transform](https://gltf-transform.dev), meshoptimizer, three.js and three-mesh-bvh                                   |

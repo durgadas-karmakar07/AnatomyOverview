@@ -97,6 +97,69 @@ describe('viewer state', () => {
   })
 })
 
+describe('peel styles', () => {
+  it('shows a second layer when the half view would have nothing under the first', () => {
+    const viewer = useViewer.getState()
+    viewer.setPeelStyle('half')
+    let state = useViewer.getState()
+    expect(state.peelStyle).toBe('half')
+    expect(state.layers.muscles.visible).toBe(true)
+    expect(state.layers.skeleton.visible).toBe(true)
+    // The slider has passed the muscles, so the cut shows at once.
+    expect(state.peel).toBe(3)
+    state.undo()
+    state = useViewer.getState()
+    expect(state.layers.muscles.visible).toBe(false)
+  })
+
+  it('puts the skin around the skeleton for the X-ray and keeps other choices', () => {
+    const viewer = useViewer.getState()
+    viewer.setPeelStyle('xray')
+    expect(useViewer.getState().layers.skin.visible).toBe(true)
+    expect(useViewer.getState().layers.sense.visible).toBe(false)
+    viewer.setPeelStyle('nothing')
+    expect(useViewer.getState().peelStyle).toBe('xray')
+    viewer.setPeelStyle('whole')
+    expect(useViewer.getState().peelStyle).toBe('whole')
+  })
+
+  it('leaves the layers alone when there are enough of them', () => {
+    const viewer = useViewer.getState()
+    viewer.setLayerVisible('heart', true)
+    viewer.setPeelStyle('xray')
+    expect(useViewer.getState().layers.skin.visible).toBe(false)
+  })
+})
+
+describe('labels', () => {
+  it('pins labels to the selection and takes them off again', () => {
+    const viewer = useViewer.getState()
+    viewer.select('femur-left')
+    viewer.toggleLabels()
+    expect(useViewer.getState().pinned).toEqual(['femur-left'])
+    viewer.toggleLabels(['sacrum', 'femur-left'])
+    expect(useViewer.getState().pinned).toEqual(['sacrum', 'femur-left'])
+    viewer.toggleLabels()
+    expect(useViewer.getState().pinned).toEqual(['sacrum'])
+  })
+
+  it('hides and shows all labels when nothing is selected', () => {
+    const viewer = useViewer.getState()
+    viewer.toggleLabels(['sacrum'])
+    viewer.toggleLabels()
+    expect(useViewer.getState().labelsShown).toBe(false)
+    viewer.toggleLabels()
+    expect(useViewer.getState().labelsShown).toBe(true)
+    viewer.clearLabels()
+    expect(useViewer.getState().pinned).toEqual([])
+  })
+
+  it('leaves out parts it does not know', () => {
+    useViewer.getState().toggleLabels(['nothing'])
+    expect(useViewer.getState().pinned).toEqual([])
+  })
+})
+
 describe('selection tools', () => {
   it('adds and removes parts with multi-select; the last one is the main one', () => {
     const viewer = useViewer.getState()
@@ -232,6 +295,36 @@ describe('search and tree actions', () => {
     const state = useViewer.getState()
     expect(state.layers.attachments.visible).toBe(false)
     expect(state.pendingFly).toEqual(['femur-left'])
+  })
+
+  it('turns the rest to glass for a part that lies inside an organ', () => {
+    const parts = [
+      { id: 'kidney-left', system: 'visceral', mesh: { node: 'K' } },
+      {
+        id: 'papillae',
+        system: 'visceral',
+        parent: 'kidney-left',
+        mesh: { node: 'P' },
+        inner: true,
+      },
+    ]
+    useViewer.setState({
+      index: buildIndex({ systems: [{ id: 'visceral', models: {} }], structures: parts }),
+    })
+    useViewer.getState().showStructure('papillae')
+    expect(useViewer.getState().focus).toEqual({ mode: 'ghost', ids: ['papillae'] })
+    useViewer.getState().showStructure('kidney-left')
+    expect(useViewer.getState().focus).toBeNull()
+
+    const brain = [
+      { id: 'cerebrum', system: 'nervous' },
+      { id: 'thalamus-left', system: 'nervous', parent: 'cerebrum', mesh: { node: 'T' } },
+    ]
+    useViewer.setState({
+      index: buildIndex({ systems: [{ id: 'nervous', models: {} }], structures: brain }),
+    })
+    useViewer.getState().showStructure('thalamus-left')
+    expect(useViewer.getState().focus).toEqual({ mode: 'ghost', ids: ['thalamus-left'] })
   })
 
   it('flies at once when the part is loaded, or once its model arrives', () => {

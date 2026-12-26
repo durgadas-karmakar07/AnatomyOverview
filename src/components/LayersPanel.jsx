@@ -1,5 +1,6 @@
 import {
   IconAlertTriangle,
+  IconBandage,
   IconBone,
   IconBowlSpoon,
   IconBrain,
@@ -28,11 +29,13 @@ import { useViewer } from '../viewer/store.js'
 import DiseasesList from './DiseasesList.jsx'
 import { layerTile } from './labels.js'
 import PartsTree from './PartsTree.jsx'
+import SkinTone from './SkinTone.jsx'
 import { iconButton, segment } from './ui.js'
 
 // One fixed icon per layer (design system, section 8).
 const LAYER_ICONS = {
   skin: IconUser,
+  fasciae: IconBandage,
   muscles: IconStretching,
   attachments: IconPin,
   tendons: IconLink,
@@ -62,7 +65,9 @@ function LayerStatus({ layer }) {
   const download = useViewer((state) => state.systems[layer.system])
   const parts = useViewer((state) => state.index?.layerParts.get(layer.id))
   const loadLayer = useViewer((state) => state.loadLayer)
+  const ready = useViewer((state) => state.index !== null)
 
+  if (ready && !parts) return <span>Not in this model</span>
   if (download?.status === 'loading') {
     return <span>Loading {Math.round(download.progress * 100)}%</span>
   }
@@ -90,6 +95,8 @@ function LayerRow({ layer }) {
   const setLayerVisible = useViewer((viewer) => viewer.setLayerVisible)
   const setLayerOpacity = useViewer((viewer) => viewer.setLayerOpacity)
   const toggleSolo = useViewer((viewer) => viewer.toggleSolo)
+  // A body can lack a whole layer: its row stays in place, switched off.
+  const missing = useViewer((viewer) => viewer.index && !viewer.index.layerParts.has(layer.id))
   const Icon = LAYER_ICONS[layer.id]
   const percent = Math.round(state.opacity * 100)
 
@@ -98,12 +105,16 @@ function LayerRow({ layer }) {
       <div className="flex items-center gap-1.5">
         <span
           aria-hidden="true"
-          className={`grid size-7 shrink-0 place-items-center rounded-badge ${layerTile(layer.id)}`}
+          className={`grid size-7 shrink-0 place-items-center rounded-badge ${layerTile(layer.id)} ${missing ? 'opacity-40' : ''}`}
         >
           <Icon size={16} stroke={1.5} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-ui text-text xl:text-body xl:leading-5">{layer.label}</p>
+          <p
+            className={`text-ui xl:text-body xl:leading-5 ${missing ? 'text-text-muted' : 'text-text'}`}
+          >
+            {layer.label}
+          </p>
           <p className="text-micro text-text-muted">
             <LayerStatus layer={layer} />
           </p>
@@ -113,27 +124,29 @@ function LayerRow({ layer }) {
           aria-pressed={soloed}
           aria-label={`Show only ${layer.label}`}
           title="Show only this layer"
-          className="h-11 shrink-0 rounded-full border border-line-2 px-1.5 text-micro text-text-muted transition-colors duration-(--duration-fast) hover:text-text aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-7"
+          disabled={missing}
+          className="h-11 shrink-0 rounded-full border border-line-2 px-1.5 text-micro text-text-muted transition-colors duration-(--duration-fast) hover:text-text disabled:pointer-events-none disabled:opacity-40 aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-7"
           onClick={() => toggleSolo(layer.id)}
         >
           Solo
         </button>
         <button
           type="button"
-          aria-pressed={state.visible}
+          aria-pressed={state.visible && !missing}
           aria-label={`Show ${layer.label}`}
           title={state.visible ? 'Hide layer' : 'Show layer'}
-          className={`${iconButton} aria-pressed:text-text`}
+          disabled={missing}
+          className={`${iconButton} disabled:pointer-events-none disabled:opacity-40 aria-pressed:text-text`}
           onClick={() => setLayerVisible(layer.id, !state.visible)}
         >
-          {state.visible ? (
+          {state.visible && !missing ? (
             <IconEye size={18} stroke={1.5} aria-hidden="true" />
           ) : (
             <IconEyeOff size={18} stroke={1.5} aria-hidden="true" className="text-text-dim" />
           )}
         </button>
       </div>
-      {state.visible && (
+      {state.visible && !missing && (
         <label className="mt-1 flex items-center gap-3 pl-9">
           <span className="sr-only">Opacity of {layer.label}</span>
           <input
@@ -148,6 +161,7 @@ function LayerRow({ layer }) {
           <span className="w-9 text-right text-micro text-text-muted">{percent}%</span>
         </label>
       )}
+      {layer.id === 'skin' && state.visible && !missing && <SkinTone />}
     </li>
   )
 }

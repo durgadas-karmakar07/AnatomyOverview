@@ -5,7 +5,7 @@ import { BatchedMesh, Box3, Group, Matrix4, Mesh, Sphere } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { CENTER, MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
-import { materialsFor } from './materials.js'
+import { carriedBy, materialsFor } from './materials.js'
 
 let loader = null
 
@@ -93,7 +93,7 @@ function buildBatches(meshes, index) {
       members.length,
       vertices,
       indices,
-      materialsFor(layer).get(colour),
+      materialsFor(layer).get(colour, 'base', carriedBy(geometries[0])),
     )
     batch.matrixAutoUpdate = false
     if (mirrored) batch.matrix.copy(MIRROR)

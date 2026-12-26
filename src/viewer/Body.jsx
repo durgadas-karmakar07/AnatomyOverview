@@ -1,39 +1,49 @@
 // The body: the batched parts of every visible layer, with hover, select (one or several)
 // and double-tap fly-to. Parts that need their own look (highlighted, or kept solid while
 // the rest is ghosted) are switched off in their batch and drawn by their own meshes.
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { partAlpha } from './colours.js'
-import { LAYERS, LAYER_BY_ID, layerOpacity } from './layers.js'
-import { materialsFor } from './materials.js'
+import { lessMotion } from '../lib/settings.js'
+import { stainedMaterial } from './diseaseStain.js'
+import { LAYERS, LAYER_BY_ID, isCut, isEdges, layerOpacity } from './layers.js'
+import { applySkinTone, carriedBy, materialsFor } from './materials.js'
 import { partMeshes, setBatchedPartVisible } from './models.js'
+import { firstPart } from './picking.js'
 import { useViewer } from './store.js'
-import { GHOST_OPACITY, ghostedFocus, partTest } from './visibility.js'
+import { crowdShade } from './tissues/shader.js'
+import { ghostedFocus, partTest } from './visibility.js'
 
-/** Parts drawn below half opacity are see-through for the pointer. */
-const PICKABLE_OPACITY = 0.5
 const DOUBLE_TAP_MS = 400
 const TAP_SLOP_PX = 6
 const FADE_IN_MS = 220
 
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
 function LayerView({ id }) {
   const system = LAYER_BY_ID.get(id).system
   const root = useViewer((state) => state.models[system]?.layers.get(id) ?? null)
-  const opacity = useViewer((state) => layerOpacity(state.layers[id], state.peel))
+  const opacity = useViewer((state) => layerOpacity(state.layers[id], state.peel, state.peelStyle))
   const ghosted = useViewer((state) => state.focus?.mode === 'ghost')
+  const half = useViewer((state) => state.peelStyle === 'half')
+  const cut = useViewer((state) => isCut(id, state))
+  const edges = useViewer((state) => isEdges(id, state))
   const invalidate = useThree((state) => state.invalidate)
   const fade = useRef({ root: null, start: -1 })
 
   useLayoutEffect(() => {
-    // A layer that has just arrived fades in instead of popping up.
-    if (root && fade.current.root !== root) {
-      fade.current = { root, start: prefersReducedMotion() ? -1 : performance.now() }
+    // A layer that has just arrived fades in instead of popping up. One that takes the place of
+    // another (the other body, a finer model) is there at once, or the view would go blank.
+    const before = fade.current.root
+    if (before !== root) {
+      const atOnce = !root || before || lessMotion()
+      fade.current = { root, start: atOnce ? -1 : performance.now() }
     }
     materialsFor(id).setOpacity(fade.current.start < 0 ? opacity : 0, ghosted)
     invalidate()
   }, [id, root, opacity, ghosted, invalidate])
+
+  useLayoutEffect(() => {
+    materialsFor(id).setPeelStyle({ half, cut, edges })
+    invalidate()
+  }, [id, half, cut, edges, invalidate])
 
   useFrame(() => {
     const { start } = fade.current
@@ -57,7 +67,9 @@ function useOwnMeshParts() {
   const focus = useViewer((state) => state.focus)
   const outlines = useViewer((state) => state.outlines)
   const looks = new Map()
-  for (const id of ghostedFocus(focus) ?? []) looks.set(id, focus.marked ? 'marked' : 'focus')
+  for (const id of ghostedFocus(focus) ?? []) {
+    looks.set(id, focus.marked ? 'marked' : (focus.looks?.[id] ?? 'focus'))
+  }
   // With outlines on, hover is drawn as an outline, so the part keeps its plain colour.
   if (hoveredId) looks.set(hoveredId, outlines ? (looks.get(hoveredId) ?? 'focus') : 'hover')
   for (const id of selectedIds) looks.set(id, 'selected')
@@ -81,6 +93,8 @@ function PartVisibility({ ownMeshIds }) {
     for (const part of parts.values()) {
       setBatchedPartVisible(part, allowed(part.id, part.side) && !own.has(part.id))
     }
+    // Parts keep the shade of their neighbours only while all of those are there.
+    crowdShade.value = hidden.length || focus || side !== 'both' ? 0 : 1
     invalidate()
   }, [parts, side, hidden, focus, ownMeshIds, invalidate])
 
@@ -92,9 +106,16 @@ function OwnMeshes({ looks }) {
   const colours = useViewer((state) => state.index?.colours)
   const layers = useViewer((state) => state.layers)
   const peel = useViewer((state) => state.peel)
+  const peelStyle = useViewer((state) => state.peelStyle)
   const side = useViewer((state) => state.side)
   const hidden = useViewer((state) => state.hidden)
   const focus = useViewer((state) => state.focus)
+  const plan = useViewer((state) => (state.focus?.story ? state.diseasePlan : null))
+  // For a step of a disease page: the named group each part belongs to, which stains it.
+  const stainOf = useMemo(
+    () => new Map((plan?.groups ?? []).flatMap(({ parts: ids }, i) => ids.map((id) => [id, i]))),
+    [plan],
+  )
   if (!colours) return null
 
   const allowed = partTest({ side, hidden, focus })
@@ -102,33 +123,33 @@ function OwnMeshes({ looks }) {
   for (const [id, look] of looks) {
     const part = parts.get(id)
     if (!part || !allowed(id, part.side)) continue
-    if (layerOpacity(layers[part.layer], peel) < 0.002) continue
-    const material = materialsFor(part.layer).get(colours.get(id), look)
+    if (layerOpacity(layers[part.layer], peel, peelStyle) < 0.002) continue
     partMeshes(part).forEach((mesh, i) => {
+      const stained = look === 'marked' && stainOf.has(id)
+      const plain = materialsFor(part.layer).get(
+        colours.get(id),
+        stained ? 'focus' : look,
+        carriedBy(mesh.geometry),
+      )
+      const group = stainOf.get(id)
+      const material = stained ? stainedMaterial(plain, group, plan.groups[group].glass) : plain
       meshes.push(<primitive key={`${id}-${i}`} object={mesh} material={material} />)
     })
   }
   return meshes
 }
 
-function isShown(object) {
-  for (let node = object; node; node = node.parent) if (!node.visible) return false
-  return true
-}
-
 /** The first part under the pointer that is drawn solid enough to pick. */
-function pick(event) {
-  const { index, layers, peel, focus } = useViewer.getState()
-  for (const hit of event.intersections) {
-    // Hits on a batch carry the part id; hits on a part's own mesh carry it on the mesh.
-    const onBatch = Boolean(hit.partId)
-    const id = hit.partId ?? hit.object.userData.partId
-    const layer = id ? index.layers.get(id) : null
-    if (!layer || !isShown(hit.object)) continue
-    const ghost = onBatch && focus?.mode === 'ghost' ? GHOST_OPACITY : 1
-    const opacity = layerOpacity(layers[layer], peel) * partAlpha(index.colours.get(id)) * ghost
-    if (opacity >= PICKABLE_OPACITY) return id
-  }
+const pick = (event) => firstPart(event.intersections, useViewer.getState())
+
+/** Gives the skin its tone, before the first picture and after every change. */
+function SkinTone() {
+  const tone = useViewer((state) => state.skinTone)
+  const invalidate = useThree((state) => state.invalidate)
+  useLayoutEffect(() => {
+    applySkinTone(tone)
+    invalidate()
+  }, [tone, invalidate])
   return null
 }
 
@@ -164,10 +185,11 @@ export default function Body() {
   }
 
   return (
-    <group onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick}>
+    <group name="body" onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick}>
       {LAYERS.map((layer) => (
         <LayerView key={layer.id} id={layer.id} />
       ))}
+      <SkinTone />
       <PartVisibility ownMeshIds={ownMeshIds} />
       <OwnMeshes looks={looks} />
     </group>

@@ -30,6 +30,8 @@ export function searchDocuments(index) {
     })
   }
   for (const layer of LAYERS) {
+    const parts = index.layerParts.get(layer.id)
+    if (!parts) continue
     documents.push({
       id: `layer:${layer.id}`,
       name: layer.label,
@@ -39,7 +41,7 @@ export function searchDocuments(index) {
       type: 'layer',
       layer: layer.id,
       side: null,
-      parts: index.layerParts.get(layer.id) ?? 0,
+      parts,
     })
   }
   return documents
@@ -65,11 +67,21 @@ export async function createSearch(index) {
 
 /**
  * Runs a query and groups the results by layer, best group first. With `layer` set, only
- * that layer's results are kept. Returns { groups: [{ layer, results }], layers } where
- * `layers` lists every layer that had results, for the filter chips.
+ * that layer's results are kept. `other` is the other body: { body, search, isHere },
+ * where `isHere(id)` tells whether the shown body has a part. What only the other body has is
+ * offered too, marked with `body`. Returns { groups: [{ layer, results }], layers } where `layers` lists every layer
+ * that had results, for the filter chips.
  */
-export function runSearch(search, query, layer = null) {
-  const found = query.trim() ? search.search(query.trim()) : []
+export function runSearch(search, query, layer = null, other = null) {
+  const text = query.trim()
+  let found = text ? search.search(text) : []
+  if (text && other) {
+    const only = other.search
+      .search(text)
+      .filter((result) => result.type !== 'layer' && !other.isHere(result.id))
+      .map((result) => ({ ...result, body: other.body }))
+    if (only.length) found = [...found, ...only].sort((a, b) => b.score - a.score)
+  }
   const layers = [...new Set(found.map((result) => result.layer).filter(Boolean))]
   const kept = (layer ? found.filter((result) => result.layer === layer) : found).slice(
     0,

@@ -14,3 +14,7 @@ export const primaryButton =
 /** One option of a segmented switch; aria-pressed marks the chosen one. */
 export const segment =
   'h-11 flex-1 rounded-[8px] px-3 text-ui text-text-muted transition-[background-color,color] duration-(--duration-base) ease-standard hover:text-text aria-pressed:bg-accent-soft aria-pressed:text-accent md:h-8'
+
+/** A line to type in. */
+export const field =
+  'h-11 w-full rounded-control border border-line-2 bg-panel-2 px-3 text-ui text-text placeholder:text-text-muted'

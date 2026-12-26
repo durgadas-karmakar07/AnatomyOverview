@@ -12,7 +12,10 @@ const part = (id, name, parent, extra = {}) => ({
 })
 
 const index = buildIndex({
-  systems: [{ id: 'skeletal', models: {} }],
+  systems: [
+    { id: 'skeletal', models: {} },
+    { id: 'cardiovascular', models: {} },
+  ],
   structures: [
     {
       id: 'skeletal-system',
@@ -39,6 +42,17 @@ const index = buildIndex({
       side: 'left',
       synonyms: ['collarbone', 'collar bone'],
     }),
+    { id: 'heart', name: 'Heart', system: 'cardiovascular', children: ['mitral-valve'] },
+    part('mitral-valve', 'Mitral valve', 'heart', { system: 'cardiovascular' }),
+  ],
+})
+
+const woman = buildIndex({
+  systems: [{ id: 'visceral', models: {} }],
+  structures: [
+    { id: 'genital-systems', name: 'Genital systems', system: 'visceral', children: ['uterus'] },
+    part('uterus', 'Uterus', 'genital-systems', { system: 'visceral' }),
+    part('femur-left', 'Femur', undefined, { latin: 'Os femoris', side: 'left' }),
   ],
 })
 
@@ -50,7 +64,7 @@ describe('index tree helpers', () => {
       'femur-right',
     ])
     expect(index.partsUnder('clavicle-left')).toEqual(['clavicle-left'])
-    expect(index.roots).toEqual(['skeletal-system'])
+    expect(index.roots).toEqual(['skeletal-system', 'heart'])
   })
 
   it('writes whole groups for short links and reads them back', () => {
@@ -75,6 +89,8 @@ describe('search', () => {
       layer: 'skeleton',
     })
     expect(documents.find((d) => d.id === 'layer:heart')).toMatchObject({ type: 'layer' })
+    // A layer that this body has no part of is not offered.
+    expect(documents.find((d) => d.id === 'layer:brain')).toBeUndefined()
   })
 
   it('finds English names, Latin names and typos', async () => {
@@ -97,6 +113,24 @@ describe('search', () => {
     expect(all.layers).toContain('skeleton')
     const filtered = runSearch(search, 'femur', 'heart')
     expect(filtered.groups).toEqual([])
+  })
+
+  it('offers what only the other body has, with its name, and nothing twice', async () => {
+    const search = await createSearch(index)
+    const other = {
+      body: 'woman',
+      search: await createSearch(woman),
+      isHere: (id) => index.partsUnder(id).length > 0,
+    }
+    const results = (query, layer) =>
+      runSearch(search, query, layer, other).groups.flatMap((g) => g.results)
+    expect(results('uterus')).toHaveLength(1)
+    expect(results('uterus')[0]).toMatchObject({ id: 'uterus', body: 'woman' })
+    expect(results('uterus', 'heart')).toEqual([])
+    const femurs = results('femur').filter((r) => r.id === 'femur-left')
+    expect(femurs).toHaveLength(1)
+    expect(femurs[0].body).toBeUndefined()
+    expect(runSearch(search, 'uterus').groups).toEqual([])
   })
 
   it('returns nothing for an empty query', async () => {

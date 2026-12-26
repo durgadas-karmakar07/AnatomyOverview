@@ -129,38 +129,48 @@ export default function PartsTree() {
             tabIndex={row.id === current ? 0 : -1}
             onFocus={() => setFocusId(row.id)}
             onKeyDown={(event) => onKeyDown(event, row, position)}
-            style={{ paddingLeft: `${(row.level - 1) * 14}px` }}
+            style={{ paddingLeft: `${(row.level - 1) * 8}px` }}
             className="flex min-h-11 items-center gap-1.5 rounded-control pr-1 text-ui outline-offset-[-2px] aria-selected:bg-accent-soft md:min-h-8"
           >
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-hidden="true"
-              disabled={!row.hasChildren}
-              className="grid size-7 shrink-0 place-items-center rounded-badge text-text-muted hover:text-text disabled:invisible md:size-6"
-              onClick={() => toggleOpen(row.id)}
-            >
-              <IconChevronRight
-                size={16}
-                stroke={1.5}
-                className={`transition-transform duration-(--duration-fast) ${open ? 'rotate-90' : ''}`}
-              />
-            </button>
+            {row.hasChildren ? (
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-hidden="true"
+                className="grid size-7 shrink-0 place-items-center rounded-badge text-text-muted hover:text-text md:size-6"
+                onClick={() => toggleOpen(row.id)}
+              >
+                <IconChevronRight
+                  size={16}
+                  stroke={1.5}
+                  className={`transition-transform duration-(--duration-fast) ${open ? 'rotate-90' : ''}`}
+                />
+              </button>
+            ) : (
+              <span aria-hidden="true" className="w-2 shrink-0" />
+            )}
             <Checkbox state={state} label={`Show ${name}`} onToggle={() => toggleShown(row.id)} />
-            <span
-              aria-hidden="true"
-              className={`size-2 shrink-0 rounded-full ${layerDot(index.layers.get(parts[0]))}`}
-            />
+            {row.level < 3 && (
+              <span
+                aria-hidden="true"
+                className={`size-2 shrink-0 rounded-full ${layerDot(index.layers.get(parts[0]))}`}
+              />
+            )}
             <button
               type="button"
               tabIndex={-1}
-              className="min-w-0 flex-1 truncate text-left text-text hover:text-accent"
+              className="min-w-0 flex-1 py-1 text-left leading-snug break-words text-text hover:text-accent"
               title={structure.latin ? `${name} (${structure.latin})` : name}
               onClick={() => show(row.id)}
             >
-              {name}
+              {structure.name}
+              {side && <span className="text-text-muted">, {structure.side}</span>}
             </button>
-            <span className="shrink-0 text-micro text-text-muted tabular-nums">{parts.length}</span>
+            {parts.length > 1 && (
+              <span className="shrink-0 text-micro text-text-muted tabular-nums">
+                {parts.length}
+              </span>
+            )}
           </li>
         )
       })}

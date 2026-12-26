@@ -11,6 +11,7 @@ export const LAYER_GROUPS = [
 
 export const LAYERS = [
   { id: 'skin', label: 'Skin', system: 'regions', group: 'outside', colour: 'skin' },
+  { id: 'fasciae', label: 'Fasciae', system: 'muscular', group: 'outside', colour: 'tendon' },
   { id: 'muscles', label: 'Muscles', system: 'muscular', group: 'outside', colour: 'muscle' },
   {
     id: 'attachments',
@@ -110,9 +111,12 @@ export function withEyes(layerIds) {
 export const PEEL_MAX = LAYERS.length - 1
 
 // Groups in structures.json that make up a layer of their own; the nearest one wins, so
-// the heart is not taken for an artery.
+// the heart is not taken for an artery. The coronary vessels are shown with the heart they feed.
 const GROUP_LAYERS = {
+  fasciae: 'fasciae',
   heart: 'heart',
+  'arteries-of-heart': 'heart',
+  'cardiac-veins': 'heart',
   'arterial-system': 'arteries',
   'venous-system': 'veins',
   'sense-organs': 'sense',
@@ -164,10 +168,41 @@ export function peelStop(peel) {
   return LAYERS[Math.min(PEEL_MAX, Math.max(0, Math.floor(peel)))]
 }
 
+/**
+ * What the peel slider does with the layers it passes: 'whole' takes them off the body, 'half'
+ * takes them off the body's left half only, and 'xray' leaves their glowing edges.
+ */
+export const PEEL_STYLES = ['whole', 'half', 'xray']
+
 /** Final opacity of a layer: its own opacity times what the peel slider leaves. */
-export function layerOpacity(layer, peel) {
+export function layerOpacity(layer, peel, style = 'whole') {
   if (!layer?.visible) return 0
-  return layer.opacity * peelFactor(layer.id, peel)
+  return style === 'whole' ? layer.opacity * peelFactor(layer.id, peel) : layer.opacity
+}
+
+/** Whether the left half of a layer is cut away. */
+export function isCut(layerId, { peel, peelStyle }) {
+  return peelStyle === 'half' && peelFactor(layerId, peel) < 0.5
+}
+
+const PLACES = new Map(LAYERS.map((layer, place) => [layer.id, place]))
+
+/**
+ * X-ray: whether a layer is drawn as glowing edges. Those are the layers over the selected
+ * parts; without a selection the ones the peel slider has passed; and with the slider at the
+ * top all but the innermost layer that is on.
+ */
+export function isEdges(layerId, { layers, peel, peelStyle, selectedIds, index, broughtEyes }) {
+  if (peelStyle !== 'xray') return false
+  const place = PLACES.get(layerId)
+  const chosen = selectedIds
+    .map((id) => PLACES.get(index?.layers.get(id)))
+    .filter((each) => each !== undefined)
+  if (chosen.length) return place < Math.min(...chosen)
+  if (peel >= 0.5) return peelFactor(layerId, peel) < 0.5
+  // Eyes that only came with the skin do not count as the innermost layer.
+  const shown = LAYERS.filter(({ id }) => layers[id]?.visible && !(id === 'sense' && broughtEyes))
+  return place < PLACES.get(shown.at(-1)?.id)
 }
 
 /** Whether the body side setting lets a part show: midline parts always do. */

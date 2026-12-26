@@ -4,24 +4,32 @@ import { decodeView, encodeView } from '../viewer/link.js'
 import { useViewer } from '../viewer/store.js'
 
 const LINKED = [
+  'activity',
+  'body',
   'layers',
   'selectedIds',
   'hidden',
   'focus',
   'side',
   'peel',
+  'peelStyle',
+  'pinned',
   'cameraMode',
   'cameraView',
 ]
 
 function viewOf(state) {
   return {
+    activity: state.activity,
+    body: state.body,
     layers: state.layers,
     selected: state.selectedIds,
     hidden: state.hidden,
     focus: state.focus,
     side: state.side,
     peel: state.peel,
+    peelStyle: state.peelStyle,
+    pinned: state.pinned,
     mode: state.cameraMode,
     // Until the camera has settled once, keep the camera a link brought in.
     camera: state.cameraView ?? state.pendingCamera,
@@ -33,6 +41,9 @@ function hashOf(state) {
   const shorten = (list) => (state.index ? compressIds(state.index, list) : list)
   return encodeView(viewOf(state), shorten)
 }
+
+/** The text after "#" of the current view, for a saved view. */
+export const currentView = () => hashOf(useViewer.getState()) || 'v=2'
 
 /** The address of the current view, for the Copy link button. */
 export function currentLink() {
@@ -52,9 +63,16 @@ export function useLinkSync() {
     const read = () => {
       const view = decodeView(current())
       if (view) useViewer.getState().applyView(view)
+      return view
     }
-    read()
-    useViewer.getState().start()
+    const show = (view) => {
+      if (view?.show) useViewer.getState().showStructure(view.show, view.body)
+    }
+    const first = read()
+    useViewer
+      .getState()
+      .start()
+      .then(() => show(first))
 
     let timer = null
     const write = () => {
@@ -72,7 +90,7 @@ export function useLinkSync() {
     const onHashChange = () => {
       if (current() === written) return
       written = current()
-      read()
+      show(read())
     }
     window.addEventListener('hashchange', onHashChange)
     return () => {

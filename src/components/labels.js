@@ -1,11 +1,14 @@
 import { LAYER_BY_ID } from '../viewer/layers.js'
 
+export const BODY_LABELS = { man: 'Man', woman: 'Woman' }
+
 export const SIDE_LABELS = { left: 'Left side', right: 'Right side' }
 
 // Colour classes per layer, written out in full so Tailwind finds them. Tiles and chips use
 // a 16% tint of the system colour, with the colour itself for the icon or dot.
 const LAYER_CLASSES = {
   skin: { dot: 'bg-system-skin', tile: 'bg-system-skin/16 text-system-skin' },
+  fasciae: { dot: 'bg-system-tendon', tile: 'bg-system-tendon/16 text-system-tendon' },
   muscles: { dot: 'bg-system-muscle', tile: 'bg-system-muscle/16 text-system-muscle' },
   attachments: { dot: 'bg-system-muscle', tile: 'bg-system-muscle/16 text-system-muscle' },
   tendons: { dot: 'bg-system-tendon', tile: 'bg-system-tendon/16 text-system-tendon' },

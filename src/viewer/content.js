@@ -5,7 +5,8 @@ import { DATA_URL } from './data.js'
 
 const files = new Map()
 
-function readJson(path) {
+/** Reads a JSON file of the data repository once. */
+export function readDataFile(path) {
   if (!files.has(path)) {
     const request = fetch(new URL(path, DATA_URL)).then((response) => {
       if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`)
@@ -26,7 +27,7 @@ export function useDataFile(path) {
   useEffect(() => {
     if (!path) return
     let current = true
-    readJson(path).then(
+    readDataFile(path).then(
       (data) => current && setResult({ path, status: 'ready', data }),
       () => current && setResult({ path, status: 'error', data: null }),
     )
@@ -46,14 +47,15 @@ export function useDataFile(path) {
 
 /**
  * The structure whose text to show for a part: the part itself, or the nearest structure it
- * belongs to that has text ("Heart" for one of its valves). Null when there is none.
+ * belongs to that has text ("Heart" for one of its valves). Null when there is none. Instead of
+ * a text of its own a structure can have one about what it is: `about` ("Phalanx bone").
  */
 export function textOwner(index, id) {
   const seen = new Set()
   for (let next = id; next && !seen.has(next); next = index.byId.get(next)?.parent) {
     seen.add(next)
     const structure = index.byId.get(next)
-    if (structure?.hasContent) return structure
+    if (structure?.hasContent || structure?.about) return structure
   }
   return null
 }

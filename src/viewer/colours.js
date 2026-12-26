@@ -3,44 +3,80 @@
 // system. A colour key may end in "~sheet": a covering sheet drawn see-through.
 
 export const MATERIAL_COLOURS = {
-  skin: '#e3b394',
-  muscle: '#b8423e',
-  insertion: '#de5f5c',
-  tendon: '#d9cba3',
-  bone: '#eee4cf',
-  cartilage: '#a9c7d6',
-  nerve: '#f2c94c',
-  artery: '#e5484d',
-  vein: '#4f7fe8',
-  lymphatic: '#7cc66a',
-  heart: '#d63f52',
-  respiratory: '#f09db3',
-  digestive: '#e8a06b',
-  urinary: '#e2c35e',
-  reproductive: '#c99be0',
-  endocrine: '#5ec8e6',
-  brain: '#f1b7c4',
-  sense: '#c8d3e0',
-  // Organ shades: organs of one system get their own shade so they can be told apart.
-  liver: '#a85c47',
-  gallbladder: '#7fb069',
-  'small-intestine': '#f2b994',
-  'large-intestine': '#d9895a',
-  pancreas: '#e8c48e',
-  mouth: '#e59a8f',
-  airway: '#e9cbd4',
-  kidney: '#bf6f5c',
-  cerebellum: '#e4a0b2',
-  'deep-brain': '#d99aae',
-  ventricle: '#b5e0ec',
-  // Parts of the eye, hair and nails.
-  sclera: '#f4f1ec',
-  iris: '#6b4a2f',
+  skin: '#c99272',
+  muscle: '#9c3b33',
+  insertion: '#b95a50',
+  tendon: '#e0d3bb',
+  bone: '#e6d9bd',
+  tooth: '#f1ead9',
+  cartilage: '#c9d6d8',
+  nerve: '#e6c678',
+  artery: '#b5261f',
+  vein: '#3f5fa6',
+  lymphatic: '#86a86a',
+  heart: '#9d2f2b',
+  respiratory: '#d98d8f',
+  digestive: '#cf8c7c',
+  urinary: '#d6a18f',
+  reproductive: '#c98f86',
+  endocrine: '#a8483a',
+  brain: '#dfa794',
+  sense: '#d9d2c6',
+  // Organ shades: every organ gets the colour it has in the body.
+  liver: '#74301f',
+  gallbladder: '#5f7a35',
+  stomach: '#b4625b',
+  'small-intestine': '#d28474',
+  'large-intestine': '#ad5d50',
+  pancreas: '#dfb586',
+  mouth: '#c9736c',
+  airway: '#dcc8c2',
+  kidney: '#823426',
+  spleen: '#6f2c38',
+  thymus: '#d6a797',
+  cerebellum: '#cf9080',
+  'deep-brain': '#c98f82',
+  ventricle: '#a9c9d6',
+  // Parts of the eye, hair, nails and fat.
+  sclera: '#f1ebe1',
+  iris: '#5b3b22',
   retina: '#160605',
   cornea: '#eaf4fa',
+  choroid: '#4f2519',
+  macula: '#b98a3c',
   'eye-clear': '#dcecf5',
-  hair: '#3a2a20',
-  nail: '#f0c9b8',
+  hair: '#1d1512',
+  nail: '#dba896',
+  fat: '#d8c096',
+}
+
+/** Skin tones from light to dark. Both bodies start with the one at FIRST_TONE. */
+export const SKIN_TONES = [
+  '#efcbb5',
+  '#e4b79b',
+  '#d8a484',
+  '#c99272',
+  '#b67d5b',
+  '#9f6846',
+  '#855337',
+  '#6b4029',
+  '#53301f',
+  '#3f2418',
+]
+export const FIRST_TONE = 3
+
+const channels = (hex) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16))
+const mixHex = (from, to, share) => {
+  const [a, b] = [channels(from), channels(to)]
+  const mixed = a.map((value, i) => Math.round(value + (b[i] - value) * share))
+  return `#${mixed.map((value) => value.toString(16).padStart(2, '0')).join('')}`
+}
+
+/** The colour a skin tone gives a colour key, or null when it has nothing to do with it. */
+export function toneColour(colourKey, tone) {
+  if (colourKey === 'skin') return SKIN_TONES[tone]
+  if (colourKey !== 'nail' || tone === FIRST_TONE) return null
+  return mixHex(MATERIAL_COLOURS.nail, SKIN_TONES[tone], 0.45)
 }
 
 const SHEET = '~sheet'
@@ -60,6 +96,9 @@ export function partAlpha(colourKey) {
   return CLEAR_ALPHA[colourKey] ?? 1
 }
 
+/** Whether a colour key belongs to a thin covering sheet. */
+export const isSheet = (colourKey) => colourKey.endsWith(SHEET)
+
 /** The colour of a colour key, without its sheet marker. */
 export function baseColour(colourKey) {
   return MATERIAL_COLOURS[colourKey.replace(SHEET, '')] ?? MATERIAL_COLOURS.bone
@@ -71,6 +110,7 @@ const GROUP_COLOURS = {
   liver: 'liver',
   gallbladder: 'gallbladder',
   'extrahepatic-bile-ducts': 'gallbladder',
+  stomach: 'stomach',
   'small-intestine': 'small-intestine',
   'large-intestine': 'large-intestine',
   pancreas: 'pancreas',
@@ -80,8 +120,18 @@ const GROUP_COLOURS = {
   nose: 'airway',
   'kidney-left': 'kidney',
   'kidney-right': 'kidney',
+  spleen: 'spleen',
+  thymus: 'thymus',
   cerebellum: 'cerebellum',
   cerebrum: 'deep-brain',
+  'frontal-lobe': 'brain',
+  'parietal-lobe': 'brain',
+  'temporal-lobe': 'brain',
+  'occipital-lobe': 'brain',
+  'limbic-lobe': 'brain',
+  insula: 'brain',
+  'hippocampus-left': 'deep-brain',
+  'hippocampus-right': 'deep-brain',
   'laryngeal-cartilages': 'cartilage',
   'nasal-cartilages': 'cartilage',
   fasciae: 'tendon',
@@ -100,19 +150,25 @@ const GROUP_COLOURS = {
   'urinary-system': 'urinary',
 }
 
-// Parts of the eye, hair and nails by id. The segments and chambers of the eyeball are spaces
+// Parts of the eye, tonsils, hair, nails and fat by id. The segments and chambers of the eyeball are spaces
 // filled with clear fluid, so they are drawn clear like the lens and the vitreous body.
 const PART_COLOURS = [
-  [/^sclera-/, 'sclera'],
+  [/^(sclera|corneoscleral-junction)-/, 'sclera'],
+  [/^(choroid|ciliary-(body|muscle|processes))-(left|right)$/, 'choroid'],
+  [/^(macula|fovea-centralis)-/, 'macula'],
+  [/^optic-disc-/, 'nerve'],
+  [/^(palpebral-conjunctiva|palatine-tonsil)-/, 'mouth'],
   [/^iris-/, 'iris'],
   [/^retina-/, 'retina'],
   [/^cornea-/, 'cornea'],
   [
-    /^(lens|vitreous-body|zonular-fibres|anterior-chamber-of-eyeball|(anterior|posterior)-segment-of-eyeball)-/,
+    /^(lens|vitreous-body|aqueous-humor|bulbar-conjunctiva|zonular-fibres|anterior-chamber-of-eyeball|(anterior|posterior)-segment-of-eyeball)-/,
     'eye-clear',
   ],
-  [/^(hairs-of-|eyelashes-|pubic-hairs)/, 'hair'],
+  [/^(hairs-of-|eyelashes-|pubic-hairs|axillary-hairs)/, 'hair'],
   [/^nail-plate-/, 'nail'],
+  [/^fat-of-/, 'fat'],
+  [/(^|-)(incisor|canine|premolar|molar)(-|$)/, 'tooth'],
 ]
 
 // The fluid spaces of the brain and spinal cord (ventricles, aqueduct, central canal).

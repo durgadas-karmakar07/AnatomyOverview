@@ -5,14 +5,30 @@ import { layerFor } from './layers.js'
 // While developing, VITE_DATA_URL (set in the shell before `npm run dev`) points the app at
 // a local copy of the data repository, to check new data before it is published.
 export const DATA_URL =
-  import.meta.env.VITE_DATA_URL || 'https://durgadas-karmakar07.github.io/AnatomyOverview-data/'
+  import.meta.env?.VITE_DATA_URL || 'https://durgadas-karmakar07.github.io/AnatomyOverview-data/'
+
+/** The two bodies and the index file of each. The first one is shown when the app opens. */
+const INDEX_FILES = { man: 'structures.json', woman: 'woman/structures.json' }
+export const BODIES = Object.keys(INDEX_FILES)
+export const otherBody = (body) => (body === 'man' ? 'woman' : 'man')
 
 const nodeKey = (system, node) => `${system}\n${node}`
 
 // Parts that lie inside a whole organ that is also in the model: the liver segments inside
-// the liver and the lining inside the stomach. Drawn together they hide or flicker through
-// each other, so these are only drawn when they are selected.
-const INNER_DETAIL_OF = new Set(['liver', 'stomach'])
+// the liver, the lining inside the stomach. Drawn together they hide or flicker through each
+// other, so these are only drawn when they are selected. The data marks them with `inner`;
+// for these organs everything below them is inside, marked or not.
+const INNER_DETAIL_OF = new Set(['liver', 'stomach', 'kidney-left', 'kidney-right', 'uterus'])
+
+function isInnerDetail(structure, byId) {
+  if (structure.inner) return true
+  const seen = new Set()
+  for (let id = structure.parent; id && !seen.has(id); id = byId.get(id)?.parent) {
+    seen.add(id)
+    if (INNER_DETAIL_OF.has(id) && byId.get(id)?.mesh) return true
+  }
+  return false
+}
 
 /**
  * Lookups over structures.json: entries by id, systems by id (with their part count),
@@ -37,9 +53,7 @@ export function buildIndex(json) {
     const layer = layerFor(structure, byId)
     layers.set(structure.id, layer)
     layerParts.set(layer, (layerParts.get(layer) ?? 0) + 1)
-    if (INNER_DETAIL_OF.has(structure.parent) && byId.get(structure.parent)?.mesh) {
-      innerDetails.add(structure.id)
-    }
+    if (isInnerDetail(structure, byId)) innerDetails.add(structure.id)
     const system = systems.get(structure.system)
     if (system) system.parts += 1
   }
@@ -75,6 +89,7 @@ export function buildIndex(json) {
     layers,
     layerParts,
     innerDetails,
+    sources: json.sources ?? {},
     roots: json.structures.filter((structure) => !structure.parent).map((s) => s.id),
     partsUnder,
     ownParts,
@@ -82,9 +97,11 @@ export function buildIndex(json) {
   }
 }
 
-export async function fetchIndex(signal) {
-  const response = await fetch(new URL('structures.json', DATA_URL), { signal })
-  if (!response.ok) throw new Error(`structures.json returned HTTP ${response.status}`)
+/** Reads the index of one body. */
+export async function fetchIndex(body = 'man', signal) {
+  const file = INDEX_FILES[body]
+  const response = await fetch(new URL(file, DATA_URL), { signal })
+  if (!response.ok) throw new Error(`${file} returned HTTP ${response.status}`)
   return buildIndex(await response.json())
 }
 

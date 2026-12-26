@@ -6,6 +6,8 @@ import {
   PEEL_MAX,
   layerFor,
   layerOpacity,
+  isCut,
+  isEdges,
   peelFactor,
   peelStop,
   sideAllows,
@@ -86,6 +88,32 @@ describe('structure index', () => {
     expect(index.innerDetails.has('mucosa-of-stomach')).toBe(true)
     expect(index.innerDetails.has('liver')).toBe(false)
   })
+
+  it('finds inner details at any depth, but only in an organ that has a mesh', () => {
+    const inside = (kidney) =>
+      buildIndex({
+        systems: [{ id: 'visceral', models: {} }],
+        structures: [
+          kidney,
+          group('renal-pyramids-left', 'visceral', 'kidney-left'),
+          part('renal-pyramid-left', 'visceral', 'renal-pyramids-left'),
+        ],
+      }).innerDetails
+    expect([...inside(part('kidney-left', 'visceral'))]).toEqual(['renal-pyramid-left'])
+    expect([...inside(group('kidney-left', 'visceral'))]).toEqual([])
+  })
+
+  it('takes a part that the data marks as inner for an inner detail', () => {
+    const { innerDetails } = buildIndex({
+      systems: [{ id: 'visceral', models: {} }],
+      structures: [
+        part('pancreas', 'visceral'),
+        part('head-of-pancreas', 'visceral', 'pancreas', { inner: true }),
+        part('pancreatic-duct', 'visceral', 'pancreas'),
+      ],
+    })
+    expect([...innerDetails]).toEqual(['head-of-pancreas'])
+  })
 })
 
 describe('layers', () => {
@@ -116,6 +144,12 @@ describe('layers', () => {
     expect(layerFor({ system: 'insertions' }, new Map())).toBe('attachments')
   })
 
+  it('keeps the sheets around the muscles in a layer of their own', () => {
+    const byId = new Map([['fasciae', { id: 'fasciae', system: 'muscular' }]])
+    expect(layerFor({ parent: 'fasciae', system: 'muscular' }, byId)).toBe('fasciae')
+    expect(layerFor({ system: 'muscular' }, byId)).toBe('muscles')
+  })
+
   it('shows midline parts on either body side', () => {
     expect(sideAllows('left', 'both')).toBe(true)
     expect(sideAllows('left', 'left')).toBe(true)
@@ -133,12 +167,31 @@ describe('part colours', () => {
   it('gives organs of one system their own shade', () => {
     expect(index.colours.get('liver')).toBe('liver')
     expect(index.colours.get('posterior-segment-of-liver-i')).toBe('liver')
-    expect(index.colours.get('stomach')).toBe('digestive')
+    expect(index.colours.get('stomach')).toBe('stomach')
     expect(index.colours.get('kidney-left')).toBe('kidney')
     expect(index.colours.get('urinary-bladder')).toBe('urinary')
     expect(index.colours.get('thalamus-left')).toBe('deep-brain')
     expect(index.colours.get('third-ventricle')).toBe('ventricle')
     expect(baseColour('liver')).not.toBe(baseColour('digestive'))
+  })
+
+  it('keeps green for lymph nodes and gives the organs of that system their own colour', () => {
+    const byId = new Map([['thymus', { id: 'thymus', parent: 'lymphoid-system' }]])
+    const at = (id, parent) => colourKeyFor({ id, parent, system: 'lymphoid' }, byId)
+    expect(at('axillary-lymph-node', 'lymphoid-system')).toBe('lymphatic')
+    expect(at('spleen', 'lymphoid-system')).toBe('spleen')
+    expect(at('left-lobe-of-thymus', 'thymus')).toBe('thymus')
+    expect(at('palatine-tonsil-left', 'lymphoid-system')).toBe('mouth')
+  })
+
+  it('tells the surface of the brain from what lies in its depth', () => {
+    const byId = new Map([
+      ['cerebrum', { id: 'cerebrum', parent: 'central-nervous-system' }],
+      ['frontal-lobe', { id: 'frontal-lobe', parent: 'cerebrum' }],
+    ])
+    const at = (parent) => colourKeyFor({ parent, system: 'nervous' }, byId)
+    expect(at('frontal-lobe')).toBe('brain')
+    expect(at('cerebrum')).toBe('deep-brain')
   })
 
   it('falls back to the kind, then the system', () => {
@@ -176,14 +229,43 @@ describe('peel slider', () => {
     expect(peelFactor('skin', 0)).toBe(1)
     expect(peelFactor('skin', 0.5)).toBe(0.5)
     expect(peelFactor('skin', 1)).toBe(0)
-    expect(peelFactor('muscles', 1.5)).toBe(0.5)
+    expect(peelFactor('muscles', 2.5)).toBe(0.5)
     expect(peelFactor(LAYERS[PEEL_MAX].id, PEEL_MAX)).toBe(1)
   })
 
   it('names the outermost layer left', () => {
     expect(peelStop(0).id).toBe('skin')
-    expect(peelStop(1.2).id).toBe('muscles')
+    expect(peelStop(2.2).id).toBe('muscles')
     expect(peelStop(PEEL_MAX).id).toBe(LAYERS[PEEL_MAX].id)
+  })
+
+  it('takes only the left half of a layer away in the half view', () => {
+    const skin = { id: 'skin', visible: true, opacity: 0.8 }
+    expect(layerOpacity(skin, 1, 'half')).toBe(0.8)
+    expect(isCut('skin', { peel: 1, peelStyle: 'half' })).toBe(true)
+    expect(isCut('skin', { peel: 0.4, peelStyle: 'half' })).toBe(false)
+    expect(isCut('muscles', { peel: 1, peelStyle: 'half' })).toBe(false)
+    expect(isCut('skin', { peel: 1, peelStyle: 'whole' })).toBe(false)
+  })
+
+  it('turns what lies over the inner parts into edges in the X-ray', () => {
+    const on = (...ids) =>
+      Object.fromEntries(LAYERS.map(({ id }) => [id, { visible: ids.includes(id) }]))
+    const state = {
+      layers: on('skin', 'muscles', 'skeleton', 'sense'),
+      peel: 0,
+      peelStyle: 'xray',
+      selectedIds: [],
+      index: { layers: new Map([['biceps', 'muscles']]) },
+      broughtEyes: true,
+    }
+    const edges = (more = {}) =>
+      ['skin', 'muscles', 'skeleton'].filter((id) => isEdges(id, { ...state, ...more }))
+    // The eyes came with the skin, so the skeleton is what the X-ray shows.
+    expect(edges()).toEqual(['skin', 'muscles'])
+    expect(edges({ selectedIds: ['biceps'] })).toEqual(['skin'])
+    expect(edges({ peel: 1 })).toEqual(['skin'])
+    expect(edges({ peelStyle: 'whole' })).toEqual([])
   })
 
   it('combines a layer opacity with the peel', () => {

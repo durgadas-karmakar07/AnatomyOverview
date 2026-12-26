@@ -6,6 +6,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Box3, MathUtils, MeshStandardMaterial, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { lessMotion } from '../lib/settings.js'
 import { MATERIAL_COLOURS } from '../viewer/colours.js'
 import { DATA_URL } from '../viewer/data.js'
 import { browserEnv, loadQuality, modelVariant } from '../viewer/quality.js'
@@ -59,7 +60,7 @@ export default function HeroBody() {
   const wrapper = useRef(null)
   const [model, setModel] = useState(null)
   const [onScreen, setOnScreen] = useState(true)
-  const [still] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [still] = useState(lessMotion)
 
   useEffect(() => {
     const controller = new AbortController()

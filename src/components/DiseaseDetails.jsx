@@ -1,7 +1,10 @@
-// The page of a disease, a cancer topic or a microbe, next to the marked body.
+// The page of a disease, a cancer topic or a microbe, next to the marked body: its story as a
+// moving picture, the germs and facts behind it, and the full text.
 import { IconX } from '@tabler/icons-react'
 import { useDataFile } from '../viewer/content.js'
 import { useViewer } from '../viewer/store.js'
+import { DiseaseFacts, DiseaseGerms, DiseaseStanding } from './DiseaseFacts.jsx'
+import DiseasePlayer from './DiseasePlayer.jsx'
 import { SIDE_LABELS } from './labels.js'
 import SourcedText from './SourcedText.jsx'
 import { iconButton } from './ui.js'
@@ -11,6 +14,7 @@ const SKIN_GROUP = 'regions-of-human-body'
 
 const BASIS = {
   wikidata: 'Marked in 3D (location from Wikidata)',
+  story: 'Marked in 3D (named in the article)',
   introduction: 'Marked in 3D (named in the article’s introduction)',
 }
 
@@ -31,7 +35,7 @@ export default function DiseaseDetails() {
           type="button"
           aria-label={`Close ${disease.name}`}
           title="Close"
-          className={iconButton}
+          className={`${iconButton} max-md:hidden`}
           onClick={closeDisease}
         >
           <IconX size={18} stroke={1.5} aria-hidden="true" />
@@ -40,7 +44,11 @@ export default function DiseaseDetails() {
       <p className="mt-1 text-small text-text-muted">
         For learning only, not medical advice. If you feel unwell, see a doctor.
       </p>
-      {places.length > 0 && file.data && (
+      {file.data && (
+        <DiseaseStanding standing={file.data.standing} source={file.data.sources.enwiki} />
+      )}
+      <DiseasePlayer />
+      {places.length > 0 && file.data && !file.data.story && (
         <div className="mt-3">
           <p className="text-micro text-text-muted">{BASIS[file.data.basis]}</p>
           <ul className="mt-1.5 flex flex-wrap gap-1.5">
@@ -59,6 +67,8 @@ export default function DiseaseDetails() {
           </ul>
         </div>
       )}
+      {file.data && <DiseaseGerms germs={file.data.germs} />}
+      {file.data && <DiseaseFacts facts={file.data.facts} source={file.data.sources.wikidata} />}
       <SourcedText file={file} />
     </div>
   )

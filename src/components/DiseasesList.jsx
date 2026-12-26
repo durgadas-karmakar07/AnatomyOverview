@@ -1,8 +1,10 @@
 // The Diseases tab: infections, cancers, other diseases and microbes. Choosing one turns the
 // body to glass, marks the body parts its sources name, and opens its page.
 import { useState } from 'react'
+import { IconPlayerPlay } from '@tabler/icons-react'
 import { useDataFile } from '../viewer/content.js'
 import { useViewer } from '../viewer/store.js'
+import { StandingBadge } from './DiseaseFacts.jsx'
 
 export default function DiseasesList({ onChosen }) {
   const file = useDataFile('diseases/index.json')
@@ -60,7 +62,27 @@ export default function DiseasesList({ onChosen }) {
                         onChosen?.()
                       }}
                     >
-                      {page.name}
+                      <span className="min-w-0 flex-1 py-1">
+                        {page.name}
+                        {page.standing && (
+                          <span className="mt-0.5 flex flex-wrap gap-x-2.5">
+                            {page.standing.map((key) => (
+                              <StandingBadge key={key} standing={key} small />
+                            ))}
+                          </span>
+                        )}
+                      </span>
+                      {page.steps && (
+                        <>
+                          <IconPlayerPlay
+                            size={14}
+                            stroke={1.5}
+                            aria-hidden="true"
+                            className="ml-2 shrink-0 text-text-dim"
+                          />
+                          <span className="sr-only">, with a moving picture</span>
+                        </>
+                      )}
                     </button>
                   </li>
                 ))}
